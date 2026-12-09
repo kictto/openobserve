@@ -36,6 +36,8 @@ use super::{
 use crate::db::get_orm_client_rw;
 
 const APPROVAL_TTL_MICROS: i64 = 15 * 60 * 1_000_000;
+// New accounts must fit the users.email column on both supported metastore backends.
+const USER_EMAIL_MAX_LEN: usize = 100;
 
 pub type Attempt = attempt::Model;
 
@@ -384,7 +386,7 @@ async fn finish_provision<C: ConnectionTrait>(
     let Some(email) = proof
         .verified_email
         .map(|s| s.to_ascii_lowercase())
-        .filter(|s| s.len() <= 254 && is_valid_email(s))
+        .filter(|s| s.len() <= USER_EMAIL_MAX_LEN && is_valid_email(s))
     else {
         return Ok(SignIn::Refused);
     };
@@ -617,6 +619,42 @@ mod tests {
         super::super::migration::create_oidc_tables(db)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn oidc_provisioning_respects_the_users_email_width() {
+        for db in super::super::migration::sqlite_and_postgres_for_test("oidc_email_width").await {
+            init(&db).await;
+            if db.get_database_backend() == sea_orm::DbBackend::Postgres {
+                db.execute_unprepared("ALTER TABLE users ALTER COLUMN email TYPE varchar(100)")
+                    .await
+                    .unwrap();
+            }
+            let domain = format!("@{}.example", "d".repeat(52));
+            let local = "a".repeat(100 - domain.len());
+            let email = format!("{local}{domain}");
+            let too_long = format!("{local}b{domain}");
+            let accepted_proof = Proof {
+                verified_email: Some(&email),
+                ..proof("email-at-storage-limit")
+            };
+            let rejected_proof = Proof {
+                verified_email: Some(&too_long),
+                ..proof("email-over-storage-limit")
+            };
+
+            let SignIn::Account(account) = provision_on(&db, &accepted_proof, NOW).await.unwrap()
+            else {
+                panic!("the longest storable email was refused");
+            };
+            assert_eq!(account.email, email);
+            assert_eq!(
+                provision_on(&db, &rejected_proof, NOW).await.unwrap(),
+                SignIn::Refused
+            );
+            assert_eq!(user::Entity::find().count(&db).await.unwrap(), 1);
+            assert_eq!(identity::Entity::find().count(&db).await.unwrap(), 1);
+        }
     }
 
     #[tokio::test]

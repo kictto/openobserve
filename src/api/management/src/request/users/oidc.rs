@@ -31,7 +31,7 @@ use openidconnect::{
     AccessToken, AccessTokenHash, AsyncHttpClient, AuthType, AuthorizationCode, ClientId,
     ClientSecret, CsrfToken, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest,
     HttpResponse, IssuerUrl, JwsSigningAlgorithm, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
-    PkceCodeVerifier, PrivateSigningKey, RedirectUrl, Scope, TokenResponse,
+    PkceCodeVerifier, PrivateSigningKey, RedirectUrl, RequestTokenError, Scope, TokenResponse,
     core::{
         CoreAuthenticationFlow, CoreClient, CoreClientAuthMethod, CoreHmacKey, CoreIdToken,
         CoreIdTokenClaims, CoreIdTokenVerifier, CoreProviderMetadata,
@@ -121,7 +121,7 @@ pub async fn start(cookies: CookieJar) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     let Ok((client, _)) = discover(&cfg.auth).await else {
-        return unavailable();
+        return unavailable(&cfg.auth.oidc_issuer, "provider discovery failed");
     };
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let (url, state, nonce) = client
@@ -145,7 +145,7 @@ pub async fn start(cookies: CookieJar) -> Response {
         expires_at: now.saturating_add(ATTEMPT_TTL_SECONDS * 1_000_000),
     };
     if oidc::save_attempt(attempt, now).await.is_err() {
-        return unavailable();
+        return unavailable(&cfg.auth.oidc_issuer, "could not store login attempt");
     }
     let jar = cookies.add(state_cookie(
         browser.secret().to_owned(),
@@ -168,7 +168,10 @@ pub async fn callback(
     let claims = match claims {
         Ok(Some(claims)) => claims,
         Ok(None) => return redirect_to_ui(jar, LoginPage::Refused, &cfg.auth),
-        Err(_) => return no_store((jar, unavailable()).into_response()),
+        Err(_) => {
+            let response = unavailable(&cfg.auth.oidc_issuer, "could not consume login attempt");
+            return (jar, response).into_response();
+        }
     };
     finish_login(jar, &headers, &claims, &cfg.auth).await
 }
@@ -184,12 +187,12 @@ pub async fn browser_session(headers: HeaderMap) -> Response {
     let record = match db::session::get_record(&id).await {
         Ok(Some(record)) => record,
         Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
-        Err(_) => return unavailable(),
+        Err(_) => return unavailable(&auth.oidc_issuer, "could not load login session"),
     };
     let account = match oidc_principal(&record.access_token).await {
         Ok(Some(account)) => account,
         Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
-        Err(_) => return unavailable(),
+        Err(_) => return unavailable(&auth.oidc_issuer, "could not resolve identity binding"),
     };
     match oidc::account_role(&account, &auth.oidc_issuer, None).await {
         Ok(Some(_)) => no_store(
@@ -203,7 +206,7 @@ pub async fn browser_session(headers: HeaderMap) -> Response {
             .into_response(),
         ),
         Ok(_) => StatusCode::UNAUTHORIZED.into_response(),
-        Err(_) => unavailable(),
+        Err(_) => unavailable(&auth.oidc_issuer, "could not load organization membership"),
     }
 }
 
@@ -217,7 +220,7 @@ pub async fn approvals(
     }
     match oidc::pending_approvals(&query.email, &cfg.auth.oidc_issuer, now_micros()).await {
         Ok(approvals) => no_store(Json(approvals).into_response()),
-        Err(_) => unavailable(),
+        Err(_) => unavailable(&cfg.auth.oidc_issuer, "could not load pending approvals"),
     }
 }
 
@@ -230,7 +233,11 @@ pub async fn approve(
     if let Err(response) = require_root_write(&cfg.auth, &caller, &headers) {
         return response;
     }
-    root_result(oidc::approve(&cfg.auth.oidc_issuer, &identity.subject, now_micros()).await)
+    root_result(
+        oidc::approve(&cfg.auth.oidc_issuer, &identity.subject, now_micros()).await,
+        &cfg.auth.oidc_issuer,
+        "could not save identity approval",
+    )
 }
 
 pub async fn disable(
@@ -242,7 +249,11 @@ pub async fn disable(
     if let Err(response) = require_root_write(&cfg.auth, &caller, &headers) {
         return response;
     }
-    root_result(oidc::disable(&cfg.auth.oidc_issuer, &identity.subject).await)
+    root_result(
+        oidc::disable(&cfg.auth.oidc_issuer, &identity.subject).await,
+        &cfg.auth.oidc_issuer,
+        "could not disable identity",
+    )
 }
 
 async fn discover(auth: &config::config::Auth) -> anyhow::Result<(Client, ProviderHttp)> {
@@ -345,6 +356,7 @@ async fn verify_callback(
         return Ok(None);
     };
     let Some(code) = query.code else {
+        log_failure(&auth.oidc_issuer, "provider omitted authorization code");
         return Ok(None);
     };
     Ok(redeem(auth, code, attempt).await.ok())
@@ -355,7 +367,9 @@ async fn redeem(
     code: String,
     attempt: Attempt,
 ) -> anyhow::Result<CoreIdTokenClaims> {
-    let (client, http) = discover(auth).await?;
+    let (client, http) = discover(auth).await.inspect_err(|_| {
+        log_failure(&auth.oidc_issuer, "provider discovery failed");
+    })?;
     exchange(&client, &http, code, attempt, &auth.oidc_client_secret).await
 }
 
@@ -369,15 +383,28 @@ async fn exchange<'c, H>(
 where
     H: AsyncHttpClient<'c>,
 {
+    let issuer = &attempt.issuer;
     let tokens = client
-        .exchange_code(AuthorizationCode::new(code))?
+        .exchange_code(AuthorizationCode::new(code))
+        .inspect_err(|_| log_failure(issuer, "token endpoint unavailable"))?
         .set_pkce_verifier(PkceCodeVerifier::new(attempt.verifier))
         .request_async(request)
         .await
-        .map_err(|_| anyhow::anyhow!("OIDC token exchange was refused"))?;
-    let id_token = tokens
-        .id_token()
-        .ok_or_else(|| anyhow::anyhow!("OIDC provider omitted ID token"))?;
+        .map_err(|error| {
+            let category = match error {
+                RequestTokenError::Request(_) => "token endpoint request failed",
+                RequestTokenError::ServerResponse(_) => "provider rejected token exchange",
+                RequestTokenError::Parse(..) | RequestTokenError::Other(_) => {
+                    "invalid token endpoint response"
+                }
+            };
+            log_failure(issuer, category);
+            anyhow::anyhow!("OIDC token exchange was refused")
+        })?;
+    let id_token = tokens.id_token().ok_or_else(|| {
+        log_failure(issuer, "provider omitted ID token");
+        anyhow::anyhow!("OIDC provider omitted ID token")
+    })?;
     verified_claims(
         id_token,
         &client.id_token_verifier(),
@@ -385,6 +412,7 @@ where
         tokens.access_token(),
         client_secret,
     )
+    .inspect_err(|_| log_failure(issuer, "ID token validation failed"))
 }
 
 fn verified_claims(
@@ -439,7 +467,7 @@ async fn finish_login(
             waiting(cookies, headers, LoginPage::AwaitingApproval, auth).await
         }
         Ok(SignIn::Refused) => redirect_to_ui(cookies, LoginPage::Refused, auth),
-        Err(_) => unavailable(),
+        Err(_) => unavailable(&auth.oidc_issuer, "could not provision local identity"),
     }
 }
 
@@ -453,15 +481,15 @@ async fn enter_account(
     match oidc::account_role(account, &auth.oidc_issuer, None).await {
         Ok(Some(_)) => {}
         Ok(_) => return waiting(cookies, headers, LoginPage::AwaitingOrganization, auth).await,
-        Err(_) => return unavailable(),
+        Err(_) => return unavailable(&auth.oidc_issuer, "could not load organization membership"),
     }
     if end_previous_session(headers).await.is_err() {
-        return unavailable();
+        return unavailable(&auth.oidc_issuer, "could not end previous login session");
     }
     let expires = time::OffsetDateTime::now_utc() + time::Duration::seconds(SESSION_TTL_SECONDS);
     let expiry_micros = expires.unix_timestamp() * 1_000_000;
     let Ok(id) = create_oidc_session(account, now, expiry_micros).await else {
-        return unavailable();
+        return unavailable(&auth.oidc_issuer, "could not create login session");
     };
     let mut cookie = session_cookie(&id, expires);
     cookie.set_secure(true);
@@ -476,7 +504,7 @@ async fn waiting(
     auth: &config::config::Auth,
 ) -> Response {
     if end_previous_session(headers).await.is_err() {
-        return unavailable();
+        return unavailable(&auth.oidc_issuer, "could not end previous login session");
     }
     let cookies = cookies.remove(
         Cookie::build(("auth_tokens", ""))
@@ -505,11 +533,11 @@ fn state_cookie(value: String, max_age: i64) -> Cookie<'static> {
 }
 
 fn redirect_to_ui(cookies: CookieJar, outcome: LoginPage, auth: &config::config::Auth) -> Response {
-    let Some(mut url) = url::Url::parse(&auth.oidc_redirect_uri).ok() else {
-        return unavailable();
+    let Ok(mut url) = url::Url::parse(&auth.oidc_redirect_uri) else {
+        return unavailable(&auth.oidc_issuer, "invalid callback configuration");
     };
     let Some(base) = url.path().strip_suffix("/auth/oidc/callback") else {
-        return unavailable();
+        return unavailable(&auth.oidc_issuer, "invalid callback configuration");
     };
     url.set_path(&format!("{base}/web/cb"));
     url.query_pairs_mut().append_pair("oidc", outcome.status());
@@ -528,7 +556,12 @@ fn no_store(mut response: Response) -> Response {
     response
 }
 
-fn unavailable() -> Response {
+fn log_failure(issuer: &str, category: &'static str) {
+    log::warn!("[OIDC] {issuer}: {category}");
+}
+
+fn unavailable(issuer: &str, category: &'static str) -> Response {
+    log_failure(issuer, category);
     no_store(
         (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -555,7 +588,7 @@ fn require_root_write(
 ) -> Result<(), Response> {
     require_root(auth, caller)?;
     let application_origin = url::Url::parse(&auth.oidc_redirect_uri)
-        .map_err(|_| unavailable())?
+        .map_err(|_| unavailable(&auth.oidc_issuer, "invalid callback configuration"))?
         .origin()
         .ascii_serialization();
     let allowed = match headers.get(header::ORIGIN) {
@@ -569,17 +602,21 @@ fn require_root_write(
     }
 }
 
-fn root_result(result: Result<bool, sea_orm::DbErr>) -> Response {
+fn root_result(
+    result: Result<bool, sea_orm::DbErr>,
+    issuer: &str,
+    category: &'static str,
+) -> Response {
     match result {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => StatusCode::NOT_FOUND.into_response(),
-        Err(_) => unavailable(),
+        Err(_) => unavailable(issuer, category),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, future::ready};
+    use std::{cell::RefCell, collections::HashMap, future::ready};
 
     use chrono::{TimeDelta, Utc};
     use openidconnect::{
@@ -594,6 +631,51 @@ mod tests {
     const CALLBACK: &str = "https://observe.example.test/o2/auth/oidc/callback";
     const CLIENT: &str = "openobserve";
     const SECRET: &str = "test-only-shared-key";
+
+    static CAPTURE_LOGGER: CaptureLogger = CaptureLogger;
+
+    thread_local! {
+        static OIDC_WARNINGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    struct CaptureLogger;
+
+    impl log::Log for CaptureLogger {
+        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+            metadata.level() == log::Level::Warn
+                && Some(metadata.target()) == module_path!().strip_suffix("::tests")
+        }
+
+        fn log(&self, record: &log::Record<'_>) {
+            if self.enabled(record.metadata()) {
+                OIDC_WARNINGS.with(|entries| {
+                    entries.borrow_mut().push(record.args().to_string());
+                });
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    #[tokio::test]
+    async fn oidc_validation_diagnostic_contains_only_the_issuer_and_failure_category() {
+        log::set_logger(&CAPTURE_LOGGER).unwrap();
+        log::set_max_level(log::LevelFilter::Warn);
+        assert!(
+            fixture_exchange("private-rejected-nonce", CLIENT, SECRET, ISSUER, 300)
+                .await
+                .is_err()
+        );
+        assert!(exchange_fixture_token(None).await.is_err());
+        let warnings = OIDC_WARNINGS.with(|entries| std::mem::take(&mut *entries.borrow_mut()));
+        assert_eq!(
+            warnings,
+            [
+                format!("[OIDC] {ISSUER}: ID token validation failed"),
+                format!("[OIDC] {ISSUER}: provider rejected token exchange"),
+            ]
+        );
+    }
 
     #[tokio::test]
     async fn fixture_exchange_accepts_verified_identity() {
@@ -656,7 +738,13 @@ mod tests {
             None,
         )
         .unwrap();
-        let request = |request| ready(Ok::<_, io::Error>(fixture_response(request, &token)));
+        exchange_fixture_token(Some(&token)).await
+    }
+
+    async fn exchange_fixture_token(
+        token: Option<&CoreIdToken>,
+    ) -> anyhow::Result<CoreIdTokenClaims> {
+        let request = |request| ready(Ok::<_, io::Error>(fixture_response(request, token)));
         let auth = config::config::Auth {
             oidc_client_id: CLIENT.into(),
             oidc_client_secret: SECRET.into(),
@@ -682,7 +770,7 @@ mod tests {
         .await
     }
 
-    fn fixture_response(request: HttpRequest, token: &CoreIdToken) -> HttpResponse {
+    fn fixture_response(request: HttpRequest, token: Option<&CoreIdToken>) -> HttpResponse {
         let body: Value = match request.uri().path() {
             "/.well-known/openid-configuration" => json!({
                 "issuer": ISSUER,
@@ -700,6 +788,15 @@ mod tests {
                 assert_eq!(params["code"], "fixture-code");
                 assert_eq!(params["code_verifier"], "fixture-verifier");
                 assert!(request.headers().contains_key(header::AUTHORIZATION));
+                let Some(token) = token else {
+                    return fixture_json_response(
+                        StatusCode::UNAUTHORIZED,
+                        json!({
+                            "error": "invalid_client",
+                            "error_description": "private-provider-response",
+                        }),
+                    );
+                };
                 json!({
                     "token_type": "Bearer",
                     "access_token": "fixture-access",
@@ -708,7 +805,12 @@ mod tests {
             }
             path => panic!("unexpected fixture request {path}"),
         };
+        fixture_json_response(StatusCode::OK, body)
+    }
+
+    fn fixture_json_response(status: StatusCode, body: Value) -> HttpResponse {
         axum::http::Response::builder()
+            .status(status)
             .header(header::CONTENT_TYPE, "application/json")
             .body(serde_json::to_vec(&body).unwrap())
             .unwrap()
