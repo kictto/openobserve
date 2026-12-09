@@ -127,7 +127,10 @@ pub fn link_session_expiry(
     }
 }
 
-fn session_cookie(session_id: &str, expires_at: time::OffsetDateTime) -> Cookie<'static> {
+pub(super) fn session_cookie(
+    session_id: &str,
+    expires_at: time::OffsetDateTime,
+) -> Cookie<'static> {
     let cfg = get_config();
     let tokens = json::to_string(&AuthTokens {
         access_token: format!("session {session_id}"),

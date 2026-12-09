@@ -59,6 +59,8 @@ use crate::{
     request::{BulkDeleteRequest, BulkDeleteResponse},
 };
 
+#[cfg(not(feature = "enterprise"))]
+pub mod oidc;
 pub mod service_accounts;
 pub mod session;
 

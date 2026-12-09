@@ -667,7 +667,7 @@ async fn mcp_extractor(
     let header = headers.get("Authorization").and_then(|v| v.to_str().ok());
     // A browser never attaches this header on its own, so it is no cross-site credential.
     let auth = match header {
-        Some(v) if v.starts_with("Bearer ") => match forwarded_native_session(v).await {
+        Some(v) if v.starts_with("Bearer ") => match forwarded_browser_session(v).await {
             Some(resolved) => Some(resolved).filter(|resolved| !resolved.is_empty()),
             None => Some(v.to_owned()),
         },
@@ -691,18 +691,39 @@ async fn mcp_extractor(
     })
 }
 
-/// What a forwarded `Bearer o2sess_<id>` resolves to: its native session, or empty for a Dex,
-/// assumed or ended one; `None` for any other credential.
-async fn forwarded_native_session(auth_str: &str) -> Option<String> {
+/// A forwarded `Bearer o2sess_<id>` is usable for native and OSS OIDC browser sessions.
+/// Returns an empty string for a refused session and `None` for other credential formats.
+async fn forwarded_browser_session(auth_str: &str) -> Option<String> {
     let session_key = auth_str
         .strip_prefix("Bearer ")?
         .strip_prefix(NATIVE_SESSION_BEARER_PREFIX)?;
     let resolved = resolve_session(session_key).await;
-    Some(if native_session(&resolved).is_some() {
+    Some(if forwardable_browser_session(&resolved).is_some() {
         resolved
     } else {
         String::new()
     })
+}
+
+fn forwardable_browser_session(auth: &str) -> Option<(&str, &str)> {
+    let (id, token) = auth.strip_prefix(SESSION_AUTH_MARKER)?.split_once("::")?;
+    if oidc_session_token(token) {
+        Some((id, token))
+    } else {
+        native_session(auth)
+    }
+}
+
+fn oidc_session_token(token: &str) -> bool {
+    #[cfg(not(feature = "enterprise"))]
+    {
+        token.starts_with(crate::session::OIDC_SESSION_PREFIX)
+    }
+    #[cfg(feature = "enterprise")]
+    {
+        let _ = token;
+        false
+    }
 }
 
 fn auth_tokens_access_token(cookie: &str) -> String {
@@ -713,22 +734,14 @@ fn auth_tokens_access_token(cookie: &str) -> String {
 }
 
 fn extract_cookies_from_headers(headers: &HeaderMap) -> HashMap<&str, &str> {
-    // Check cookies
-    let cookies = headers
-        .get(http::header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-
-    // Parse cookies
-    let cookie_map: HashMap<&str, &str> = cookies
-        .split(';')
-        .filter_map(|c| {
-            let mut parts = c.trim().splitn(2, '=');
-            Some((parts.next()?, parts.next()?))
-        })
-        .collect();
-
-    cookie_map
+    // HTTP/2 may split request cookies into separate header fields.
+    headers
+        .get_all(http::header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .collect()
 }
 
 pub async fn extract_auth_str_from_headers(headers: &HeaderMap) -> String {
@@ -763,7 +776,7 @@ pub async fn extract_auth_str_from_headers(headers: &HeaderMap) -> String {
         };
         if let Some(session_key) = auth_str.strip_prefix("session ") {
             resolve_session(session_key).await
-        } else if let Some(resolved) = forwarded_native_session(auth_str).await {
+        } else if let Some(resolved) = forwarded_browser_session(auth_str).await {
             resolved
         } else {
             reject_forged_session_marker(auth_str.to_owned())
@@ -776,7 +789,7 @@ pub async fn extract_auth_str_from_headers(headers: &HeaderMap) -> String {
 /// What a request's credentials resolve to, rewritten so the assistant service can carry it back.
 pub async fn forwardable_auth_from_headers(headers: &HeaderMap) -> String {
     let auth = extract_auth_str_from_headers(headers).await;
-    match native_session(&auth) {
+    match forwardable_browser_session(&auth) {
         Some((session_id, _)) => format!("Bearer {NATIVE_SESSION_BEARER_PREFIX}{session_id}"),
         None => auth,
     }
@@ -832,14 +845,15 @@ pub async fn resolve_session(session_id: &str) -> String {
         Ok(token)
             if token.starts_with("Basic ")
                 || token.starts_with("Bearer ")
-                || token.starts_with(crate::session::NATIVE_SESSION_PREFIX) =>
+                || token.starts_with(crate::session::NATIVE_SESSION_PREFIX)
+                || oidc_session_token(&token) =>
         {
             // The marker keeps a session's token apart from the same token sent by a client.
             format!("{SESSION_AUTH_MARKER}{session_id}::{token}")
         }
         Ok(token) => format!("Bearer {token}"),
         Err(e) => {
-            log::debug!("Failed to resolve session '{session_id}': {e}");
+            log::debug!("Failed to resolve session: {e}");
             String::new()
         }
     }
@@ -1635,6 +1649,22 @@ mod tests {
             panic!("a cookie must never authenticate OpAMP");
         };
         assert_eq!(rejection.status_code, StatusCode::UNAUTHORIZED);
+    }
+
+    #[test]
+    fn cookie_session_id_accepts_split_http2_cookie_fields() {
+        let tokens = r#"{"access_token":"session browser-session","refresh_token":""}"#;
+        let cookie = format!("auth_tokens={}", config::utils::base64::encode(tokens));
+        let mut headers = HeaderMap::new();
+        headers.append(
+            http::header::COOKIE,
+            "provider_state=present".parse().unwrap(),
+        );
+        headers.append(http::header::COOKIE, cookie.parse().unwrap());
+        assert_eq!(
+            cookie_session_id(&headers).as_deref(),
+            Some("browser-session")
+        );
     }
 
     #[tokio::test]

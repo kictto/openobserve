@@ -890,8 +890,10 @@ async fn remove_orphaned_users<C: ConnectionTrait>(
             ))),
         )
         .to_owned();
+    super::oidc::invalidate_orphans_on(txn, emails).await?;
     let delete = users::Entity::delete_many()
         .filter(user_email().is_in(lowered))
+        .filter(users::Column::Id.not_in_subquery(super::oidc::active_account_ids()))
         .filter(Expr::exists(membership).not());
     let removed: Vec<String> =
         super::delete_returning(txn, delete, &[users::Column::Email]).await?;
@@ -947,6 +949,7 @@ async fn remove_on<C: TransactionTrait>(
             .filter(member_is())
             .exec(&txn)
             .await?;
+        super::oidc::invalidate_orphans_on(&txn, &[email.to_owned()]).await?;
         super::ai_memory::delete_users_memory_on(&txn, Some(org_id), &ids).await?;
         if held.is_some() {
             sso_write_guard::run_revocation().await?;
@@ -972,6 +975,9 @@ mod tests {
         use crate::table::ai_memory::{add_member_for_test, insert_user_memory_for_test};
         let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
         crate::table::migration::create_ai_memory_tables(&db)
+            .await
+            .unwrap();
+        crate::table::migration::create_oidc_tables(&db)
             .await
             .unwrap();
         for org in ["org1", "org2"] {

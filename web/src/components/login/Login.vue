@@ -46,6 +46,29 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
         data-test="login-sso-error-banner"
       />
 
+      <OBanner
+        v-if="oidcOutcome"
+        :variant="oidcOutcome === 'refused' ? 'error' : 'info'"
+        :icon="oidcOutcome === 'refused' ? 'error' : 'info'"
+        dense
+        class="mb-3"
+        :content="oidcOutcomeMessage"
+        data-test="login-oidc-outcome"
+      />
+
+      <OButton
+        v-if="showOidc"
+        data-test="oidc-login-btn"
+        variant="primary"
+        size="sm-action"
+        block
+        type="button"
+        class="mb-4"
+        @click="loginWithOidc"
+      >
+        {{ oidcOutcome ? t("login.oidcRetry") : t("login.loginWithSso") }}
+      </OButton>
+
       <div v-if="showSSO" class="flex justify-center">
         <OButton
           data-test="sso-login-btn"
@@ -272,6 +295,27 @@ export default defineComponent({
     const showSSO = computed(() => {
       return store.state.zoConfig.sso_enabled && config.isEnterprise === "true";
     });
+
+    const showOidc = computed(() => store.state.zoConfig.oidc_enabled === true);
+    const oidcOutcome = computed(() => (showOidc.value ? queryText("oidc") : ""));
+    const oidcOutcomeMessage = computed(() => {
+      switch (oidcOutcome.value) {
+        case "awaiting_organization":
+          return t("login.oidcAwaitingOrganization");
+        case "awaiting_approval":
+          return t("login.oidcAwaitingApproval");
+        default:
+          return t("login.ssoSignInFailed");
+      }
+    });
+
+    const loginWithOidc = () => {
+      const endpoint = new URL(store.state.API_ENDPOINT || "/", window.location.origin);
+      endpoint.pathname = `${endpoint.pathname.replace(/\/$/, "")}/auth/oidc/start`;
+      endpoint.search = "";
+      endpoint.hash = "";
+      window.location.assign(endpoint.href);
+    };
 
     const showInternalLogin = computed(() => {
       return store.state.zoConfig.native_login_enabled;
@@ -510,6 +554,10 @@ export default defineComponent({
     };
 
     return {
+      showOidc,
+      oidcOutcome,
+      oidcOutcomeMessage,
+      loginWithOidc,
       t,
       raw,
       durationFormatter,

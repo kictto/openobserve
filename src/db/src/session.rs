@@ -63,7 +63,7 @@ pub async fn get(session_id: &str) -> Result<String, anyhow::Error> {
         Some(Err(expires_at)) => return expire(session_id, expires_at).await,
         None => {}
     }
-    log::debug!("Cache miss for user session, reading from db: {session_id}");
+    log::debug!("Cache miss for user session, reading from db");
     let read_at = now_micros();
     match infra::table::sessions::get(session_id).await? {
         Some(session) if is_expired(session.expires_at) => {
@@ -82,7 +82,7 @@ pub async fn get(session_id: &str) -> Result<String, anyhow::Error> {
         }
         _ => {
             evict(session_id);
-            Err(anyhow::anyhow!("Session not found: {}", session_id))
+            Err(anyhow::anyhow!("Session not found"))
         }
     }
 }
@@ -131,7 +131,7 @@ pub async fn set_with_expiry(
     infra::table::sessions::set_with_expiry(session_id, val, login_at, expires_at).await?;
     let key = format!("{USER_SESSION_KEY}{session_id}");
     if let Err(e) = put_into_db_coordinator(&key, Bytes::new(), true, None).await {
-        log::error!("[SESSION] Failed to sync session to coordinator: {key} - {e}");
+        log::error!("[SESSION] Failed to sync session to coordinator: {e}");
     }
 
     #[cfg(feature = "enterprise")]
@@ -281,27 +281,20 @@ pub async fn watch() -> Result<(), anyhow::Error> {
                             session.expires_at,
                             read_at,
                         );
-                        log::debug!("Session added to cache: {}", session_id);
+                        log::debug!("Session added to cache");
                     }
                     Ok(None) => {
-                        log::warn!(
-                            "Got coordinator message, but session id not found in DB: {}",
-                            session_id
-                        );
+                        log::warn!("Got coordinator message, but session was not found in DB");
                     }
                     Err(e) => {
-                        log::error!(
-                            "Error fetching session after coordinator message {}: {}",
-                            session_id,
-                            e
-                        );
+                        log::error!("Error fetching session after coordinator message: {e}");
                     }
                 }
             }
             infra::db::Event::Delete(ev) => {
                 let session_id = ev.key.strip_prefix(key).unwrap();
                 forget(session_id);
-                log::debug!("Session removed from cache: {}", session_id);
+                log::debug!("Session removed from cache");
             }
             infra::db::Event::Empty => {}
         }
@@ -396,9 +389,9 @@ fn cached(session_id: &str) -> Option<Result<String, i64>> {
 }
 
 async fn expire(session_id: &str, expires_at: i64) -> Result<String, anyhow::Error> {
-    log::warn!("Session expired: {session_id} (expired at {expires_at})");
+    log::warn!("Session expired at {expires_at}");
     if let Err(e) = delete(session_id).await {
-        log::error!("Failed to delete expired session {session_id}: {e}");
+        log::error!("Failed to delete expired session: {e}");
     }
     Err(anyhow::anyhow!("Session expired"))
 }
@@ -427,7 +420,7 @@ async fn evict_on_other_nodes(key: &str) -> Result<(), anyhow::Error> {
     delete_from_db_coordinator(key, false, true, None)
         .await
         .map_err(|e| {
-            log::error!("[SESSION] Failed to evict session on other nodes: {key} - {e}");
+            log::error!("[SESSION] Failed to evict session on other nodes: {e}");
             anyhow::anyhow!("session eviction event failed: {e}")
         })
 }

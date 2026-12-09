@@ -25,6 +25,8 @@ const REFRESH_BINDING_LEN: usize = 8;
 const ID_ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 // 26 bytes encode to 35 characters: within the 36-character column, never a family id's length.
 const NATIVE_ID_BYTES: usize = 26;
+#[cfg(not(feature = "enterprise"))]
+pub const OIDC_SESSION_PREFIX: &str = "Oidc ";
 
 /// How the browser signed in, which decides what the session row holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,37 @@ pub async fn create_login_session(
     let session_id = native_session_id();
     db::session::set_with_expiry(&session_id, &value, login_at, expires_at).await?;
     Ok(session_id)
+}
+
+#[cfg(not(feature = "enterprise"))]
+pub async fn create_oidc_session(
+    account: &infra::table::oidc::Principal,
+    login_at: i64,
+    expires_at: i64,
+) -> anyhow::Result<String> {
+    let session_id = native_session_id();
+    let token = format!(
+        "{OIDC_SESSION_PREFIX}{}:{}",
+        account.user_id, account.generation
+    );
+    db::session::set_with_expiry(&session_id, &token, login_at, expires_at).await?;
+    Ok(session_id)
+}
+
+#[cfg(not(feature = "enterprise"))]
+pub async fn oidc_principal(token: &str) -> anyhow::Result<Option<infra::table::oidc::Principal>> {
+    let cfg = config::get_config();
+    if !cfg.auth.oidc_enabled {
+        return Ok(None);
+    }
+    let Some((id, generation)) = token
+        .strip_prefix(OIDC_SESSION_PREFIX)
+        .and_then(|identity| identity.split_once(':'))
+        .and_then(|(id, generation)| Some((id, generation.parse::<i64>().ok()?)))
+    else {
+        return Ok(None);
+    };
+    Ok(infra::table::oidc::bound_account(id, generation, &cfg.auth.oidc_issuer).await?)
 }
 
 /// Mints an SSO session that only the refresh token it was issued with can renew.

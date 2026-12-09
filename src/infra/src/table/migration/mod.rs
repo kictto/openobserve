@@ -328,6 +328,7 @@ mod m20261231_000006_move_system_templates_to_meta;
 mod m20261231_000007_create_advisor_tables;
 mod m20261231_000008_drop_old_secret_store;
 mod m20261231_000009_create_org_secrets;
+mod m20270101_000001_create_oidc_tables;
 /// Shared body of the two `folder_id` migrations above; not a migration itself.
 mod workflow_folder_id;
 
@@ -588,6 +589,12 @@ pub async fn create_secret_store_tables_for_test(
     db: &sea_orm::DatabaseConnection,
 ) -> Result<(), DbErr> {
     m20261231_000009_create_org_secrets::Migration
+        .up(&SchemaManager::new(db))
+        .await
+}
+
+pub(crate) async fn create_oidc_tables(db: &sea_orm::DatabaseConnection) -> Result<(), DbErr> {
+    m20270101_000001_create_oidc_tables::Migration
         .up(&SchemaManager::new(db))
         .await
 }
@@ -1111,6 +1118,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261231_000007_create_advisor_tables::Migration),
             Box::new(m20261231_000008_drop_old_secret_store::Migration),
             Box::new(m20261231_000009_create_org_secrets::Migration),
+            Box::new(m20270101_000001_create_oidc_tables::Migration),
         ]
     }
 }
@@ -1291,6 +1299,7 @@ mod tests {
         (192, "m20261231_000007_create_advisor_tables"),
         (193, "m20261231_000008_drop_old_secret_store"),
         (194, "m20261231_000009_create_org_secrets"),
+        (195, "m20270101_000001_create_oidc_tables"),
     ];
 
     // Two branches that each claim the next version merge cleanly, so a reused number must fail

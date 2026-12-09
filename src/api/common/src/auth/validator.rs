@@ -310,6 +310,53 @@ async fn native_session_validator(
     authorize_validated(req_data, user_id, "", auth_info, path, res).await
 }
 
+#[cfg(not(feature = "enterprise"))]
+async fn oidc_session_validator(
+    req_data: &RequestData,
+    session_id: &str,
+    token: &str,
+    auth_info: &AuthExtractor,
+    path_prefix: &str,
+) -> Result<AuthValidationResult, AuthError> {
+    let unauthorized = || AuthError::Unauthorized("Unauthorized Access".to_string());
+    if !db::session::get_record(session_id)
+        .await
+        .map_err(|_| unavailable_oidc())?
+        .is_some_and(|session| session.access_token == token)
+    {
+        return Err(unauthorized());
+    }
+    let account = openobserve_core::session::oidc_principal(token)
+        .await
+        .map_err(|_| unavailable_oidc())?
+        .ok_or_else(unauthorized)?;
+    let uri_path = req_data.uri.path();
+    let path = routed_path(uri_path.strip_prefix(path_prefix).unwrap_or(uri_path));
+    let columns = request_path_columns(path);
+    let org =
+        (!is_top_level_org_route(&columns) && !is_org_agnostic_path(path) && path.contains('/'))
+            .then(|| org_from_path(&columns));
+    let role = infra::table::oidc::account_role(&account, &get_config().auth.oidc_issuer, org)
+        .await
+        .map_err(|_| unavailable_oidc())?
+        .ok_or_else(unauthorized)?;
+    let result = TokenValidationResponse {
+        is_valid: true,
+        user_email: account.email.clone(),
+        is_internal_user: false,
+        user_role: Some(role),
+        user_name: account.first_name.clone(),
+        family_name: account.last_name,
+        given_name: account.first_name,
+    };
+    authorize_validated(req_data, &account.email, "", auth_info, path, result).await
+}
+
+#[cfg(not(feature = "enterprise"))]
+fn unavailable_oidc() -> AuthError {
+    AuthError::Unavailable("Could not validate the OIDC session".to_string())
+}
+
 /// The org and permission checks every credential faces once it has proven who the caller is.
 async fn authorize_validated(
     req_data: &RequestData,
@@ -1580,6 +1627,18 @@ async fn oo_validator_internal(
         },
         None => (false, auth_info.auth.clone()),
     };
+
+    #[cfg(not(feature = "enterprise"))]
+    if is_from_session
+        && auth_str.starts_with(openobserve_core::session::OIDC_SESSION_PREFIX)
+        && let Some((session_id, _)) = auth_info
+            .auth
+            .strip_prefix(SESSION_AUTH_MARKER)
+            .and_then(|rest| rest.split_once("::"))
+    {
+        return oidc_session_validator(req_data, session_id, &auth_str, auth_info, path_prefix)
+            .await;
+    }
 
     if let Some(email) = auth_str.strip_prefix(NATIVE_SESSION_PREFIX) {
         // Only a session row may say "this browser signed in as": from a client it is a forgery.

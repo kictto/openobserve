@@ -207,7 +207,8 @@ pub type RwBTreeMap<K, V> = tokio::sync::RwLock<BTreeMap<K, V>>;
 // 193: drop the old secret store tables and columns incl. organizations.org_incarnation;
 // rename `credential_values` back to `llm_secrets`.
 // 194: create org_secrets and org_secret_backends, the secret store tables.
-pub const DB_SCHEMA_VERSION: u64 = 194;
+// 195: create oidc_attempts and oidc_identities.
+pub const DB_SCHEMA_VERSION: u64 = 195;
 pub const DB_SCHEMA_KEY: &str = "/db_schema_version/";
 
 // global version variables
@@ -2021,6 +2022,20 @@ pub struct Auth {
     pub cookie_same_site_lax: bool,
     #[env_config(name = "ZO_COOKIE_SECURE_ONLY", default = false)]
     pub cookie_secure_only: bool,
+    #[env_config(name = "ZO_OIDC_ENABLED", default = false)]
+    pub oidc_enabled: bool,
+    #[serde(skip_serializing)]
+    #[env_config(name = "ZO_OIDC_ISSUER", default = "")]
+    pub oidc_issuer: String,
+    #[serde(skip_serializing)]
+    #[env_config(name = "ZO_OIDC_CLIENT_ID", default = "")]
+    pub oidc_client_id: String,
+    #[serde(skip_serializing)]
+    #[env_config(name = "ZO_OIDC_CLIENT_SECRET", default = "")]
+    pub oidc_client_secret: String,
+    #[serde(skip_serializing)]
+    #[env_config(name = "ZO_OIDC_REDIRECT_URI", default = "")]
+    pub oidc_redirect_uri: String,
     /// Empty: a new install generates one and stores it in the meta db.
     #[env_config(name = "ZO_EXT_AUTH_SALT", default = "")]
     pub ext_auth_salt: String,
@@ -4396,6 +4411,11 @@ pub fn init() -> Config {
         panic!("data path config error: {e}");
     }
 
+    #[cfg(not(feature = "enterprise"))]
+    if let Err(e) = check_oidc_config(&cfg) {
+        panic!("OIDC config error: {e}");
+    }
+
     // check memory cache
     if let Err(e) = check_memory_config(&mut cfg) {
         panic!("memory cache config error: {e}");
@@ -4678,6 +4698,41 @@ fn check_route_config(cfg: &Config) -> Result<(), anyhow::Error> {
         return Err(anyhow::anyhow!(
             "You must set ZO_ROUTE_STRATEGY to one of: workload (default) or random."
         ));
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "enterprise"))]
+fn check_oidc_config(cfg: &Config) -> Result<(), anyhow::Error> {
+    if !cfg.auth.oidc_enabled {
+        return Ok(());
+    }
+    let valid_url = |value: &str| {
+        url::Url::parse(value).ok().filter(|url| {
+            url.scheme() == "https"
+                && url.host().is_some()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        })
+    };
+    if cfg.auth.oidc_client_id.trim().is_empty() || cfg.auth.oidc_client_secret.trim().is_empty() {
+        anyhow::bail!("ZO_OIDC_CLIENT_ID and ZO_OIDC_CLIENT_SECRET are required");
+    }
+    if cfg.auth.oidc_issuer.len() > 1000 || valid_url(&cfg.auth.oidc_issuer).is_none() {
+        anyhow::bail!(
+            "ZO_OIDC_ISSUER must be an HTTPS issuer URL without credentials, query or fragment"
+        );
+    }
+    let route = format!(
+        "{}/auth/oidc/callback",
+        cfg.common.base_uri.trim_end_matches('/')
+    );
+    if valid_url(&cfg.auth.oidc_redirect_uri).is_none_or(|url| url.path() != route) {
+        anyhow::bail!(
+            "ZO_OIDC_REDIRECT_URI must be HTTPS and end at the configured base URI followed by /auth/oidc/callback"
+        );
     }
     Ok(())
 }
@@ -5683,6 +5738,30 @@ pub fn ensure_not_empty(s: &str, name: &str) -> Result<(), anyhow::Error> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "enterprise"))]
+    #[test]
+    fn oidc_config_is_opt_in_and_redacts_credentials() {
+        let mut cfg = Config::default();
+        assert!(check_oidc_config(&cfg).is_ok());
+        cfg.auth.oidc_enabled = true;
+        assert!(check_oidc_config(&cfg).is_err());
+        cfg.auth.oidc_client_id = "openobserve".into();
+        cfg.auth.oidc_client_secret = "private-client-secret".into();
+        cfg.auth.oidc_issuer = "https://issuer.example/realms/observability".into();
+        cfg.auth.oidc_redirect_uri = "https://ui.example/o2/auth/oidc/callback".into();
+        cfg.common.base_uri = "/o2".into();
+        assert!(check_oidc_config(&cfg).is_ok());
+        let public = serde_json::to_value(&cfg.auth).unwrap();
+        assert!(public.get("oidc_client_secret").is_none());
+        assert!(public.get("oidc_client_id").is_none());
+        assert!(public.get("oidc_issuer").is_none());
+        assert!(public.get("oidc_redirect_uri").is_none());
+        cfg.auth.oidc_redirect_uri.push_str("?wrong=true");
+        assert!(check_oidc_config(&cfg).is_err());
+        cfg.auth.oidc_redirect_uri = "http://ui.example/o2/auth/oidc/callback".into();
+        assert!(check_oidc_config(&cfg).is_err());
+    }
+
     /// Every `#[env_config]` default must parse.
     ///
     /// The macro reads defaults from a **string literal**, so a Rust digit

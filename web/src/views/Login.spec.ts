@@ -20,6 +20,9 @@ import { createRouter, createWebHistory } from "vue-router";
 import LoginPage from "./Login.vue";
 
 // Mock dependencies first with factory functions to avoid hoisting issues
+vi.mock("@/services/auth", () => ({
+  default: { oidcSession: vi.fn() },
+}));
 vi.mock("@/services/config", async (importOriginal) => {
   const { overlayServiceMock } = await import("@/test/unit/helpers/mockService");
   return overlayServiceMock(await importOriginal(), {
@@ -61,11 +64,16 @@ vi.mock("@/utils/zincutils", () => ({
   getDecodedUserInfo: vi.fn(),
   checkCallBackValues: vi.fn(),
   useLocalCurrentUser: vi.fn(),
+  useLocalUserInfo: vi.fn(),
+  b64EncodeStandard: vi.fn().mockReturnValue("encoded-profile"),
   useLocalOrganization: vi.fn(() => ({ value: null })),
   getImageURL: vi.fn(),
 }));
 
-vi.mock("@/utils/sessionServices", () => ({ expireSession: vi.fn() }));
+vi.mock("@/utils/sessionServices", () => ({
+  expireSession: vi.fn(),
+  stopSessionServices: vi.fn(),
+}));
 
 vi.mock("@/components/login/Login.vue", () => ({
   default: {
@@ -75,6 +83,7 @@ vi.mock("@/components/login/Login.vue", () => ({
 }));
 
 // Import the mocked services after mocking
+import authService from "@/services/auth";
 import configService from "@/services/config";
 import usersService from "@/services/users";
 import organizationsService from "@/services/organizations";
@@ -174,6 +183,7 @@ describe("Login.vue", () => {
       routes: [
         { path: "/", component: { template: "<div>Home</div>" } },
         { path: "/login", component: { template: "<div>Login</div>" } },
+        { path: "/cb", component: { template: "<div>Callback</div>" } },
       ],
     });
 
@@ -253,6 +263,44 @@ describe("Login.vue", () => {
   });
 
   describe("Component Mounting and Definition", () => {
+    it("loads only the sanitized local profile after a complete OIDC callback", async () => {
+      vi.mocked(authService.oidcSession).mockResolvedValue({
+        email: "member@example.com",
+        given_name: "Member",
+        family_name: "User",
+        auth_time: 100,
+        expires_at: 400,
+      });
+      await router.push({ path: "/cb", query: { oidc: "complete" } });
+      wrapper = mount(LoginPage, { global: { plugins: [store, router] } });
+      await flushPromises();
+      expect(authService.oidcSession).toHaveBeenCalledOnce();
+      expect(store.dispatch).toHaveBeenCalledWith("login", {
+        loginState: true,
+        userInfo: {
+          email: "member@example.com",
+          given_name: "Member",
+          family_name: "User",
+          name: "Member User",
+          auth_time: 100,
+          exp: 400,
+        },
+      });
+    });
+
+    it("shows the waiting state without loading a session for an unassigned user", async () => {
+      const replace = vi.spyOn(router, "replace");
+      await router.push({ path: "/cb", query: { oidc: "awaiting_organization" } });
+      wrapper = mount(LoginPage, { global: { plugins: [store, router] } });
+      await flushPromises();
+      expect(authService.oidcSession).not.toHaveBeenCalled();
+      expect(store.dispatch).toHaveBeenCalledWith("logout");
+      expect(replace).toHaveBeenCalledWith({
+        path: "/login",
+        query: { oidc: "awaiting_organization" },
+      });
+    });
+
     it("should mount LoginPage component", async () => {
       wrapper = mount(LoginPage, {
         global: {

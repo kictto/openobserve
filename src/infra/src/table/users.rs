@@ -764,6 +764,7 @@ async fn remove_ending_on<C: TransactionTrait>(
                 .await?;
         }
         // After the memberships: a private memory write holds its membership row until it commits.
+        super::oidc::revoke_for_users_on(&txn, &ids).await?;
         super::ai_memory::delete_users_memory_on(&txn, None, &ids).await?;
         Entity::delete_many()
             .filter(email_in(Column::Email, &emails, exact))
@@ -1042,6 +1043,9 @@ mod tests {
                 .unwrap();
         }
         crate::table::migration::create_ai_memory_tables(&db)
+            .await
+            .unwrap();
+        crate::table::migration::create_oidc_tables(&db)
             .await
             .unwrap();
         ActiveModel {

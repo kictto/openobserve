@@ -87,6 +87,7 @@ pub mod llm_prompts;
 pub mod llm_secrets;
 mod migration;
 pub mod model_pricing;
+pub mod oidc;
 pub mod oncall_chat_messages;
 pub mod oncall_deliveries;
 pub mod oncall_overrides;
@@ -272,6 +273,7 @@ pub async fn create_user_tables() -> Result<(), anyhow::Error> {
     user_auth_state::create_table().await?;
     // Removing a user or a membership deletes the user's AI memory in the same transaction.
     migration::create_ai_memory_tables(get_orm_client_ddl().await).await?;
+    migration::create_oidc_tables(get_orm_client_ddl().await).await?;
     sessions::create_table().await?;
 
     Ok(())

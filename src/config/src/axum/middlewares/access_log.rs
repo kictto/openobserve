@@ -222,13 +222,19 @@ where
                         .to_string();
                     // Only collect response headers if the format contains custom header patterns
                     let headers: Vec<(String, String)> = if this.format.contains("}o") {
+                        let oidc_response = this.uri_path.ends_with("/auth/oidc/start")
+                            || this.uri_path.ends_with("/auth/oidc/callback");
                         resp.headers()
                             .iter()
                             .map(|(name, value)| {
-                                (
-                                    name.as_str().to_string(),
-                                    value.to_str().unwrap_or("-").to_string(),
-                                )
+                                let value = if oidc_response
+                                    && matches!(name.as_str(), "set-cookie" | "location")
+                                {
+                                    "[REDACTED]"
+                                } else {
+                                    value.to_str().unwrap_or("-")
+                                };
+                                (name.as_str().to_string(), value.to_string())
                             })
                             .collect()
                     } else {
@@ -312,7 +318,13 @@ where
 pub fn mask_log_url(url: &str) -> String {
     let masked = mask_slack_callback_query(&mask_share_tokens(url));
     if let Some((path, _)) = masked.split_once('?')
-        && path.trim_end_matches('/').ends_with("/resources/_search")
+        && [
+            "/resources/_search",
+            "/auth/oidc/callback",
+            "/oidc/approvals",
+        ]
+        .iter()
+        .any(|route| path.trim_end_matches('/').ends_with(route))
     {
         return format!("{path}?…");
     }
@@ -445,6 +457,18 @@ fn mask_query_values(url: &str, keys: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oidc_callback_and_approval_query_strings_stay_out_of_logs() {
+        assert_eq!(
+            mask_log_url("https://observe.invalid/o2/auth/oidc/callback?code=secret&state=state"),
+            "https://observe.invalid/o2/auth/oidc/callback?…"
+        );
+        assert_eq!(
+            mask_log_url("/o2/api/org/oidc/approvals?email=user%40example.test"),
+            "/o2/api/org/oidc/approvals?…"
+        );
+    }
 
     #[test]
     fn resource_search_query_and_offset_never_enter_url_logs() {

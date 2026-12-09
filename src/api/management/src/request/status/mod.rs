@@ -385,6 +385,7 @@ struct ConfigBootstrapResponse {
     /// [`config::build_fingerprint`], not the commit: the UI's stale-build checker compares it.
     commit_hash: String,
     telemetry_enabled: bool,
+    oidc_enabled: bool,
     sso_enabled: bool,
     native_login_enabled: bool,
     /// How long an emailed SSO code works, so the page says it expired after it.
@@ -532,6 +533,7 @@ pub async fn zo_config_bootstrap() -> impl IntoResponse {
         build_type: build_type.to_string(),
         commit_hash: config::build_fingerprint(),
         telemetry_enabled: cfg.common.telemetry_enabled,
+        oidc_enabled: cfg!(not(feature = "enterprise")) && cfg.auth.oidc_enabled,
         sso_enabled,
         native_login_enabled,
         sso_link_lifetime_minutes: config::meta::sso::link_lifetime_minutes(

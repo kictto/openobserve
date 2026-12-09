@@ -15,10 +15,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -->
 
 <template>
-  <Login v-if="user.email == '' && !showInvitations && !isDexCallback" />
+  <Login v-if="user.email === '' && !showInvitations && !isDexCallback && !oidcCallback" />
   <div
-    v-else-if="isDexCallback && !showInvitations"
-    data-test="dex-callback-loading"
+    v-else-if="(isDexCallback || oidcCallback) && !showInvitations"
+    :data-test="oidcCallback ? 'oidc-callback-loading' : 'dex-callback-loading'"
     class="bg-card-glass-bg flex h-[100vh] w-[100vw] flex-col items-center justify-center gap-4 max-md:h-dvh max-md:w-full"
   >
     <OSpinner size="lg" />
@@ -67,13 +67,16 @@ import {
   useLocalOrganization,
   invalidateLoginData,
   getImageURL,
+  b64EncodeStandard,
+  useLocalUserInfo,
 } from "@/utils/zincutils";
+import authService from "@/services/auth";
 import usersService from "@/services/users";
 import organizationsService from "@/services/organizations";
 import { useReo } from "@/services/reodotdev_analytics";
 import { toast } from "@/lib/feedback/Toast/useToast";
 import { useI18nTyped } from "@/types/i18n";
-import { expireSession } from "@/utils/sessionServices";
+import { expireSession, stopSessionServices } from "@/utils/sessionServices";
 import { isSameOriginRedirect } from "@/utils/safeUrl";
 import { withDisambiguatedOrgLabels } from "@/utils/organizationLabel";
 import { capturePrefill } from "@/components/login/firstSourceOptions";
@@ -139,7 +142,7 @@ export default defineComponent({
      * if there is only one organization set that as default organization
      * redirect user to the page where user was redirected from
      */
-    const getDefaultOrganization = () => {
+    const getDefaultOrganization = (mode?: "oidc") => {
       organizationsService
         .list(0, 100000, "id", false, "")
         .then(async (res: any) => {
@@ -154,6 +157,14 @@ export default defineComponent({
           store.dispatch("setOrganizations", res.data.data);
 
           const labeledOrgs = withDisambiguatedOrgLabels(res.data.data);
+          if (
+            mode === "oidc" &&
+            localOrg.value &&
+            !labeledOrgs.some((org) => org.identifier === localOrg.value.identifier)
+          ) {
+            localOrg.value = null;
+            useLocalOrganization("");
+          }
           orgOptions.value = labeledOrgs.map(
             (data: {
               id: any;
@@ -199,9 +210,13 @@ export default defineComponent({
           );
 
           if (localOrgFlag == false && !invitedOrg.value?.identifier) {
-            selectedOrg.value = tempDefaultOrg;
-            useLocalOrganization(tempDefaultOrg);
-            store.dispatch("setSelectedOrganization", tempDefaultOrg);
+            const fallback =
+              mode === "oidc" && !Object.keys(tempDefaultOrg).length
+                ? orgOptions.value[0] || {}
+                : tempDefaultOrg;
+            selectedOrg.value = fallback;
+            useLocalOrganization(fallback);
+            store.dispatch("setSelectedOrganization", fallback);
           }
           //here check if the config.Iscloud is true and the redirectURI is there any new_user_login == true
           // skip the onboarding prompt for invited users, who get new_user_login == true too on their first login
@@ -321,6 +336,10 @@ export default defineComponent({
   },
   data() {
     return {
+      oidcCallback:
+        this.$route.path === "/cb" && typeof this.$route.query.oidc === "string"
+          ? this.$route.query.oidc
+          : "",
       // True while we're on the Dex (OIDC) redirect-back callback and still
       // resolving the token in the URL hash. Shows a spinner instead of the
       // login form so it doesn't flash before the user lands in the app.
@@ -338,6 +357,10 @@ export default defineComponent({
     };
   },
   created() {
+    if (this.oidcCallback) {
+      void this.resolveOidcCallback(this.oidcCallback);
+      return;
+    }
     /**
      * Get the user info from the url hash
      * if user info is not null and user email is not null
@@ -396,6 +419,39 @@ export default defineComponent({
     }
   },
   methods: {
+    async resolveOidcCallback(status: string) {
+      if (status === "complete") {
+        try {
+          const profile = await authService.oidcSession();
+          const userInfo = {
+            email: profile.email,
+            given_name: profile.given_name,
+            family_name: profile.family_name,
+            name:
+              [profile.given_name, profile.family_name].filter(Boolean).join(" ") || profile.email,
+            auth_time: profile.auth_time,
+            exp: profile.expires_at,
+          };
+          useLocalUserInfo(b64EncodeStandard(JSON.stringify(userInfo)));
+          useLocalCurrentUser(JSON.stringify(userInfo));
+          this.store.dispatch("login", { loginState: true, userInfo });
+          this.store.dispatch("setCurrentUser", userInfo);
+          this.getDefaultOrganization("oidc");
+          return;
+        } catch {
+          status = "refused";
+        }
+      }
+      stopSessionServices(this.store);
+      this.store.dispatch("logout");
+      useLocalCurrentUser("", true);
+      useLocalUserInfo("", true);
+      const outcome =
+        status === "awaiting_organization" || status === "awaiting_approval" ? status : "refused";
+      await this.$router.replace({ path: "/login", query: { oidc: outcome } });
+      this.oidcCallback = "";
+    },
+
     /**
      * Verify the user by using user email
      * if user id is 0 then call the add new user method

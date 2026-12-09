@@ -1564,6 +1564,11 @@ pub fn basic_routes() -> Router {
     let auth_routes = Router::new()
         .route("/login", post(users::authentication).get(users::get_auth))
         .route("/presigned-url", get(users::get_presigned_url));
+    #[cfg(not(feature = "enterprise"))]
+    let auth_routes = auth_routes
+        .route("/oidc/start", get(users::oidc::start))
+        .route("/oidc/callback", get(users::oidc::callback))
+        .route("/session", get(users::oidc::browser_session));
     router = router.nest("/auth", auth_routes);
 
     let node_routes = node_routes()
@@ -3379,7 +3384,15 @@ fn search_routes_with(llm_eval: bool) -> Router {
 }
 
 pub fn service_routes() -> Router {
-    with_service_layers(service_route_table())
+    let routes = service_route_table();
+    #[cfg(not(feature = "enterprise"))]
+    let routes = routes
+        .route(
+            "/{org_id}/oidc/approvals",
+            get(users::oidc::approvals).post(users::oidc::approve),
+        )
+        .route("/{org_id}/oidc/identity", delete(users::oidc::disable));
+    with_service_layers(routes)
 }
 
 /// Downtimes routes; the literal segments stay before the {downtime_id} catch-all.
@@ -6004,6 +6017,7 @@ mod tests {
                 "custom_logo_text",
                 "editor_suggest_mode",
                 "native_login_enabled",
+                "oidc_enabled",
                 "sso_enabled",
                 "sso_link_lifetime_minutes",
                 "telemetry_enabled",
@@ -6015,6 +6029,11 @@ mod tests {
             payload.get("editor_suggest_mode").and_then(Value::as_str),
             Some("automatic"),
             "the editors need the suggest mode before the authenticated config arrives"
+        );
+
+        assert_eq!(
+            payload.get("oidc_enabled").and_then(Value::as_bool),
+            Some(false)
         );
 
         // The o2 CLI and o2-operator gate enterprise commands on this unauthenticated field.
@@ -7566,11 +7585,14 @@ mod tests {
             "/login",
             "/marketplace/aws/register",
             "/metrics",
+            "/oidc/callback",
+            "/oidc/start",
             "/presigned-url",
             "/profile/cpu",
             "/profile/memory",
             "/profile/stats",
             "/schedulez",
+            "/session",
             "/stripe",
         ];
         public_ungated.sort_unstable();

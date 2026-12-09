@@ -107,6 +107,22 @@ describe("Login", () => {
     return { mockResetValidation };
   };
 
+  it("separates optional OIDC login from native credentials", () => {
+    store.state.zoConfig.oidc_enabled = true;
+    store.state.zoConfig.sso_enabled = false;
+    mountComponentWithMocks();
+    expect(wrapper.find('[data-test="oidc-login-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="login-sign-in"]').exists()).toBe(true);
+  });
+
+  it("labels the OIDC retry action when the account awaits an organization", async () => {
+    store.state.zoConfig.oidc_enabled = true;
+    await router.replace({ path: "/login", query: { oidc: "awaiting_organization" } });
+    mountComponentWithMocks();
+    expect(wrapper.find('[data-test="login-oidc-outcome"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="oidc-login-btn"]').text()).toContain("Try signing in again");
+  });
+
   beforeEach(async () => {
     // Reset all mocks
     vi.clearAllMocks();

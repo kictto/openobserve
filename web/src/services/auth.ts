@@ -16,6 +16,14 @@
 import { carriedInviteProof } from "@/utils/inviteProof";
 import http from "./http";
 
+interface OidcBrowserProfile {
+  email: string;
+  given_name: string;
+  family_name: string;
+  auth_time: number;
+  expires_at: number;
+}
+
 const auth = {
   sign_in_user: (payload: any) => {
     return http().post(`/auth/login`, payload);
@@ -28,6 +36,13 @@ const auth = {
       ? await http().get("/config/dex_login", { headers: { "o2-invite-proof": carried } })
       : await http().get("/config/dex_login");
     return res.data;
+  },
+  oidcSession: async () => {
+    const { data } = await http().get<OidcBrowserProfile>("/auth/session", {
+      anonymous: true,
+      silentForbidden: true,
+    });
+    return data;
   },
   refresh_token: async () => {
     const res = await http().get("/config/dex_refresh");

@@ -1315,6 +1315,20 @@ pub async fn remove_user_from_org_with(
         return Ok(resp);
     }
 
+    #[cfg(not(feature = "enterprise"))]
+    let last = match user_id.as_deref() {
+        Some(id) => match infra::table::oidc::has_binding(id).await {
+            Ok(true) => LastMembership::KeepsUser,
+            Ok(false) => last,
+            Err(error) => {
+                log::error!("Failed to read identity binding during membership removal: {error}");
+                return Ok(MetaHttpResponse::internal_error(
+                    "Could not remove organization membership",
+                ));
+            }
+        },
+        None => last,
+    };
     let removal = if last == LastMembership::DeletesUser
         && user.organizations.len() == 1
         && is_sole_membership(&membership, email_id).await
