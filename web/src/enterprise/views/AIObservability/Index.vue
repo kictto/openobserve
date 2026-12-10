@@ -119,6 +119,7 @@ import type { SectionHubGroup, SectionHubItem } from "@/components/common/Sectio
 import { navSection } from "./navSection";
 import type { IconName } from "@/lib/core/Icon/OIcon.icons";
 import { buildFeatureGateContext, checkFeatureAccess } from "@/utils/enterpriseFeatures";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import {
   AI_OBSERVABILITY_SECTIONS,
   AI_OBSERVABILITY_TABBED_ITEMS,
@@ -177,6 +178,7 @@ defineOptions({ name: "AIObservabilityShell" });
 
 const { t } = useI18nTyped();
 const store = useStore();
+const promotionsHidden = useEnterprisePromotionsHidden();
 const route = useRoute();
 const router = useRouter();
 
@@ -210,7 +212,7 @@ const sectionEntries = computed<SectionEntry[]>(() => {
       !(hideEvalSections && section.featureKey && ONLINE_EVAL_FEATURE_KEYS[section.featureKey]) &&
       (!section.requiresConfigFlag || store.state.zoConfig?.[section.requiresConfigFlag] === true),
   );
-  return sections.map((section) => {
+  const entries = sections.map((section) => {
     let locked: boolean | undefined;
     let lockedMessage: I18nText | undefined;
     if (section.featureKey) {
@@ -239,6 +241,7 @@ const sectionEntries = computed<SectionEntry[]>(() => {
       lockedLabel: locked ? lockedMessage : undefined,
     };
   });
+  return promotionsHidden.value ? entries.filter((entry) => !entry.locked) : entries;
 });
 
 const tabsByItem = computed(() => {

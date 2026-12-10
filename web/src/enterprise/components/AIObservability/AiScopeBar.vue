@@ -43,16 +43,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
     class="px-page-edge flex flex-wrap items-center gap-3 py-2"
     :class="{ 'border-border-default border-b': bordered }"
   >
-    <template v-if="showAgentToggle || agentToggleLockedMessage">
+    <template v-if="showAgentToggle || (!promotionsHidden && agentToggleLockedMessage)">
       <OToggleGroup
         :model-value="filterMode"
         type="single"
         :data-test="`${dataTest}-filter-mode`"
         @update:model-value="onFilterModeChange"
       >
-        <!-- Locked case: rendered disabled with a lock suffix rather than
-             omitted, so an OSS caller still advertises Agent mode exists
-             (see `agentToggleLockedMessage`) instead of just disappearing. -->
         <OToggleGroupItem
           value="agent"
           size="sm"
@@ -144,6 +141,7 @@ import OSelect from "@/lib/forms/Select/OSelect.vue";
 import OSkeleton from "@/lib/feedback/Skeleton/OSkeleton.vue";
 import StreamAgentCountBadge from "@/components/shared/StreamAgentCountBadge.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 import AgentScopeCascade from "./AgentScopeCascade.vue";
 
@@ -223,11 +221,7 @@ const props = withDefaults(
         and the parent must never set filterMode to "agent" in that case.
         Defaults to true. */
     showAgentToggle?: boolean;
-    /** Pitch message for the Agent toggle when `showAgentToggle` is false —
-        renders the toggle anyway with the Agent item disabled + a lock
-        suffix, plus this tooltip, instead of omitting it outright. Leave
-        unset for a caller with truly no Agent concept to advertise (there is
-        none today; every `showAgentToggle: false` caller passes this). */
+    /** Shows the edition-locked Agent option when promotions are visible. */
     agentToggleLockedMessage?: I18nText;
   }>(),
   {
@@ -273,6 +267,7 @@ const activeStreamModel = computed({
 });
 
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
+const promotionsHidden = useEnterprisePromotionsHidden();
 const aiObsLock = useLicenseLock("ai_observability");
 
 // OToggleGroup is controlled (`:model-value`), so refusing to emit the mode

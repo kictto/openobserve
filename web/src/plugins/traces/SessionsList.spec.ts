@@ -36,6 +36,7 @@ const mockRouterPush = vi.fn();
 const mockRouterReplace = vi.fn(() => Promise.resolve());
 let mockRouteQuery: Record<string, any> = {};
 let mockOrgId = "test-org";
+let mockHideEnterprisePromotions = false;
 
 vi.mock("./composables/useSessions", () => ({
   useSessions: vi.fn(() => ({
@@ -98,6 +99,7 @@ vi.mock("vuex", async (importOriginal) => ({
   useStore: vi.fn(() => ({
     state: {
       selectedOrganization: { identifier: mockOrgId },
+      zoConfig: { hide_enterprise_promotions: mockHideEnterprisePromotions },
     },
   })),
 }));
@@ -275,6 +277,7 @@ beforeEach(() => {
   mockAgentsOrg.value = null;
   mockRouteQuery = {};
   mockOrgId = "test-org";
+  mockHideEnterprisePromotions = false;
   // The agents query is cached per window bucket; each test brings its own list.
   queryClient.clear();
 
@@ -961,6 +964,30 @@ describe("SessionsList — OSS builds (neither isEnterprise nor isCloud is 'true
     const agentItem = wrapper.find("[data-test='sessions-list-filter-mode-agent']");
     expect(agentItem.exists()).toBe(true);
     expect(agentItem.attributes("icon-right")).toBe("lock");
+  });
+
+  it("hides the locked Agent option and still reloads Sessions when selecting a stream", async () => {
+    config.isEnterprise = "false";
+    mockHideEnterprisePromotions = true;
+    mockGetStreams.mockResolvedValue({
+      list: ["test-stream", "second-stream"].map((name) => ({
+        name,
+        settings: { is_llm_stream: true },
+      })),
+    });
+    const wrapper = await mountComponent();
+    await refreshComponent(wrapper);
+
+    expect(wrapper.find("[data-test='sessions-list-filter-mode']").exists()).toBe(false);
+    const selector = wrapper.get("[data-test='sessions-list-stream-selector']");
+    const stream = selector
+      .findAll(".o-select-option")
+      .find((option) => option.text() === "second-stream");
+    expect(stream).toBeDefined();
+    await stream!.trigger("click");
+    await flushPromises();
+    expect(mockFetchPage).toHaveBeenLastCalledWith("second-stream", 1000, 2000, 0, 20, "");
+    expect(mockListAgents).not.toHaveBeenCalled();
   });
 
   it("forces Stream mode even when the URL asks for Agent mode", async () => {

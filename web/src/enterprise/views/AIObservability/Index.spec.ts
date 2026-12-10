@@ -61,7 +61,7 @@ const SectionRailStub = {
   props: ["groups", "activeKey", "title", "icon", "collapsible", "collapsed"],
   // Rendered item keys, because findComponent loses this stub once the page swaps out.
   template:
-    '<div class="section-rail"><template v-for="g in groups" :key="g.label"><i v-for="item in g.items" :key="item.key" :data-rail-item="item.key" /></template><slot name="footer" :collapsed="collapsed" /></div>',
+    '<div class="section-rail"><template v-for="g in groups" :key="g.label"><i v-for="item in g.items" :key="item.key" :data-rail-item="item.key" :data-rail-route="item.to.name" :data-rail-locked="item.locked" /></template><slot name="footer" :collapsed="collapsed" /></div>',
 };
 
 const OTabsStub = {
@@ -220,6 +220,24 @@ describe("AIObservabilityShell — OSS builds (isEnterprise and isCloud both fal
       name: "aiEvaluations",
       query: { org_identifier: "test-org", tab: "scorers" },
     });
+  });
+
+  it("hides locked AI entries and keeps Sessions and Model Pricing accessible", async () => {
+    mockState.zoConfig = { online_evals_enabled: true, model_pricing_enabled: true };
+    const wrapper = await mountShell();
+    expect(configureItemsOf(wrapper).map((entry) => entry.key)).toContain("agentMapping");
+    expect(wrapper.find('[data-test="ai-secondary-nav-playground-locked"]').exists()).toBe(true);
+
+    mockState.zoConfig.hide_enterprise_promotions = true;
+    await nextTick();
+
+    expect(configureItemsOf(wrapper).map((entry) => entry.key)).toEqual(["modelPricing"]);
+    expect(wrapper.find('[data-test="ai-rail-tools"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="ai-secondary-nav-playground-locked"]').exists()).toBe(false);
+    const sessions = wrapper.get('[data-rail-item="sessions"]');
+    expect(sessions.attributes("data-rail-route")).toBe("aiSessions");
+    expect(sessions.attributes("data-rail-locked")).toBeUndefined();
+    wrapper.unmount();
   });
 
   it("sends a locked tab to the enterprise features page, not its route", async () => {

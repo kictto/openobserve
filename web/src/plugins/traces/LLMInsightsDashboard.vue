@@ -54,9 +54,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
       agent-skeleton
       :show-agent-toggle="genAiAgentMappingAccess.allowed"
       :agent-toggle-locked-message="
-        !genAiAgentMappingAccess.allowed && !promotionsHidden
-          ? genAiAgentMappingAccess.message
-          : undefined
+        !genAiAgentMappingAccess.allowed ? genAiAgentMappingAccess.message : undefined
       "
       :show-version="!compareMode"
       :labels="{
