@@ -18,6 +18,7 @@ WORKDIR /openobserve
 COPY . /openobserve
 COPY --from=webbuilder /web/dist web/dist
 
+ARG CARGO_BUILD_JOBS
 RUN cargo build --release
 
 # FROM gcr.io/distroless/cc as runtime

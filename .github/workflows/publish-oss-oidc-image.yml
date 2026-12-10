@@ -18,6 +18,14 @@ jobs:
       - name: Free disk space for the Rust build
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
 
+      - name: Add swap for release compilation
+        run: |
+          swap_file=/var/tmp/openobserve-build.swap
+          sudo install -m 600 /dev/null "$swap_file"
+          sudo fallocate -l 12G "$swap_file"
+          sudo mkswap "$swap_file"
+          sudo swapon "$swap_file"
+
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
@@ -37,6 +45,7 @@ jobs:
           context: .
           file: deploy/build/Dockerfile
           platforms: linux/amd64
+          build-args: CARGO_BUILD_JOBS=2
           push: true
           tags: ${{ env.IMAGE }}:oidc-${{ github.sha }}
           labels: |
