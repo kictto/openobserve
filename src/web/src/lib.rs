@@ -15,17 +15,10 @@
 
 //! Embeds the built web UI (`web/dist`) into the binary.
 //!
-//! This lives in its own leaf crate so the expensive embed + compression
-//! macro expansion only re-runs when `web/dist` changes, not on every
-//! rebuild of the API crate.
-//!
-//! For that to hold, the dependency list here must stay small and stable:
-//! anything this crate depends on drags the ~50MB embed through LLVM again
-//! whenever it changes. `config` in particular used to be a dependency, which
-//! meant every `config` edit paid the embed cost. Config values the UI routes
-//! need are passed in as arguments instead — see [`ui_routes`].
+//! Keep dependencies stable because recompiling this crate rebuilds the embedded UI.
+//! Pass configuration into [`ui_routes`] to keep this crate independent of `config`.
 
-use rust_embed_for_web::RustEmbed;
+use rust_embed::RustEmbed;
 
 mod ui;
 
@@ -34,6 +27,4 @@ pub use ui::ui_routes;
 #[derive(RustEmbed)]
 #[folder = "../../web/dist/"]
 #[allow_missing = true]
-#[gzip = false]
-#[br = false]
 pub struct WebAssets;

@@ -52,7 +52,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
-      - name: Verify published digest
+      - name: Verify published image
         env:
           PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
@@ -61,4 +61,14 @@ jobs:
           digest="$(awk '$1 == "Digest:" { print $2; exit }' <<< "$manifest")"
           test -n "$digest"
           test "$digest" = "$PUBLISHED_DIGEST"
-          printf 'Published `%s`\n\nDigest `%s`\n' "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published `%s`\n\nDigest `%s`\n' "$tag" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          container="$(docker run --detach --publish 127.0.0.1::5080 \
+            --env ZO_ROOT_USER_EMAIL=ci@example.com \
+            --env "ZO_ROOT_USER_PASSWORD=Ci!$(openssl rand -hex 16)" \
+            "$IMAGE@$digest")"
+          trap 'docker rm --force "$container" > /dev/null' EXIT
+          endpoint="http://$(docker port "$container" 5080/tcp)"
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 "$endpoint/healthz" > /dev/null
+          curl --fail --silent --show-error "$endpoint/web/" > /dev/null
+          curl --fail --silent --show-error "$endpoint/web/favicon.ico" > /dev/null
