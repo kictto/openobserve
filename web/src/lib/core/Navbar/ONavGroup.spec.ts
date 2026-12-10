@@ -1471,6 +1471,26 @@ describe("ONavGroup", () => {
       expect(flyoutEl().exists()).toBe(true);
     });
 
+    it("omits OSS edition promotions and keeps the flyout's usable Spans link", async () => {
+      const original = store.state.zoConfig.hide_enterprise_promotions;
+      store.state.zoConfig.hide_enterprise_promotions = true;
+      try {
+        const { wrapper: w, router } = await mountLocked("/");
+        wrapper = w;
+        expect(w.find('[data-test="nav-group-item-traces-service-graph-locked"]').exists()).toBe(
+          false,
+        );
+        expect(w.find('[data-test="nav-group-item-traces-pages-locked"]').exists()).toBe(false);
+
+        await w.get('[data-test="nav-group-item-traces-spans"]').trigger("click");
+        await flushPromises();
+        expect(router.currentRoute.value.name).toBe("traces");
+        expect(router.currentRoute.value.query.tab).toBe("spans");
+      } finally {
+        store.state.zoConfig.hide_enterprise_promotions = original;
+      }
+    });
+
     it("still lets the UNLOCKED sibling child navigate normally", async () => {
       const { wrapper: w, router } = await mountLocked("/");
 

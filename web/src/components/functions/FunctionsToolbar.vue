@@ -97,7 +97,13 @@
             </OToggleGroupItem>
 
             <!-- Pipe divider between the two options -->
-            <OSeparator v-if="transformTypeOptions[1]" vertical class="my-1.5" />
+            <OSeparator
+              v-if="
+                transformTypeOptions[1] && (!transformTypeOptions[1].disabled || !promotionsHidden)
+              "
+              vertical
+              class="my-1.5"
+            />
 
             <!-- JavaScript — shown locked (not hidden) in builds that don't
                  unlock it; see isJsAllowed in AddFunction.vue. The toggle
@@ -105,7 +111,9 @@
                  caught on this wrapper BEFORE it reaches the item — removing
                  `disabled` there would let it write "1" to the form. -->
             <span
-              v-if="transformTypeOptions[1]"
+              v-if="
+                transformTypeOptions[1] && (!transformTypeOptions[1].disabled || !promotionsHidden)
+              "
               class="contents"
               @click.capture="
                 transformTypeOptions[1]?.disabled ? onLockedJsClick($event) : undefined
@@ -260,12 +268,14 @@ import OPageHeader from "@/lib/core/PageHeader/OPageHeader.vue";
 import { toggleFullscreen } from "@/utils/dom";
 import { FORM_CONTEXT_KEY } from "@/lib/forms/Form/OForm.types";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import type { DockedEditor } from "@/composables/assistant/pure";
 const AiEntryButton = defineAsyncComponent(
   () => import("@/components/ai-assistant/entry/AiEntryButton.vue"),
 );
 const { t } = useI18nTyped();
 
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
 function onLockedJsClick(event: MouseEvent) {

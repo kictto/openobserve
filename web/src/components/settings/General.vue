@@ -133,6 +133,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
           v-if="
             !trialExpired &&
             customBrandingAccess.visible &&
+            (customBrandingAccess.allowed || !promotionsHidden) &&
             store.state.zoConfig.meta_org == store.state.selectedOrganization.identifier
           "
           id="enterpriseFeature"
@@ -453,6 +454,7 @@ import { makeGeneralSettingsSchema, type GeneralSettingsForm } from "./General.s
 import { SAVE_BAR_SLOT } from "./saveBarSlot";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 type LogoMode = "light" | "dark";
 const LOGO_MODES: LogoMode[] = ["light", "dark"];
@@ -497,6 +499,7 @@ export default defineComponent({
     // Self-hosted-only (cloudOffers: false) — pure Cloud gets `visible: false`
     // (hidden, matching today's real behavior), OSS gets locked-but-visible.
     const customBrandingAccess = useLockedAffordance("customBranding");
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     function onLockedBrandingClick(event: MouseEvent) {
       event.preventDefault();
@@ -1329,6 +1332,7 @@ export default defineComponent({
       orgScope,
       orgScopeLoading,
       customBrandingAccess,
+      promotionsHidden,
       onLockedBrandingClick,
     };
   },

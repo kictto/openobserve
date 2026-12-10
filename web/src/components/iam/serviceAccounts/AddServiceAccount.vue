@@ -71,7 +71,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
              Both pickers are optional; assignments are applied after the
              account is created, and failures surface in the token-reveal
              screen without blocking it. -->
-        <template v-if="!beingUpdated && rbacState !== 'hidden'">
+        <template
+          v-if="
+            !beingUpdated && rbacState !== 'hidden' && (rbacAccess.allowed || !promotionsHidden)
+          "
+        >
           <!-- RBAC not allowed: the select would write to form state and the
                button would open AddRole on click, so a locked click is caught
                on this wrapper BEFORE it reaches either — removing `disabled`
@@ -161,6 +165,7 @@ import { useStore } from "vuex";
 import service_accounts from "@/services/service_accounts";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { updateRole, updateGroup } from "@/services/iam";
 import { featureState } from "@/utils/featureGate";
 import { useLicenseLock } from "@/composables/useFeatureLock";
@@ -243,6 +248,7 @@ export default defineComponent({
     // Same rbac gate IdentityAccessManagement.vue uses for the Groups/Roles
     // rail items — reused here so the pickers lock instead of vanish in OSS.
     const rbacAccess = useLockedAffordance("rbac");
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     // Every role/group list and assignment API needs the rbac license; without it the pickers go.
     const rbacState = computed(() => featureState(store.state.zoConfig?.features, "rbac"));
@@ -300,6 +306,7 @@ export default defineComponent({
       addServiceAccountSchema,
       addServiceAccountDefaults,
       rbacAccess,
+      promotionsHidden,
       rbacState,
       rbacLocked,
       rbacLockedReason,

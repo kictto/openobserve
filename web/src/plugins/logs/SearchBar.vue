@@ -132,6 +132,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </OToggleGroupItem>
 
             <OToggleGroupItem
+              v-if="patternsAccess.allowed || !promotionsHidden"
               data-test="logs-patterns-toggle"
               :aria-label="t('search.showPatternsLabel')"
               value="patterns"
@@ -711,9 +712,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </ODropdownItem>
           </ODropdownGroup>
 
-          <ODropdownSeparator />
+          <ODropdownSeparator v-if="scheduledSearchAccess.allowed || !promotionsHidden" />
 
-          <ODropdownGroup :label="t('search.menuGroupSchedule')">
+          <ODropdownGroup
+            v-if="scheduledSearchAccess.allowed || !promotionsHidden"
+            :label="t('search.menuGroupSchedule')"
+          >
             <template v-if="!scheduledSearchAccess.allowed" #label-action>
               <OIcon
                 name="lock"
@@ -1877,6 +1881,7 @@ import searchService from "@/services/search";
 import analytics from "@/services/product_analytics";
 import config from "@/aws-exports";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 // Unified QueryEditor for main query editor (with built-in AI bar)
 const UnifiedQueryEditor = defineAsyncComponent(() => import("@/components/QueryEditor.vue"));
@@ -2222,6 +2227,7 @@ export default defineComponent({
     const scheduledSearchAccess = computed(() =>
       checkFeatureAccess("scheduledSearch", buildFeatureGateContext(store.state.zoConfig)),
     );
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     const orgIdForWrites = useOrgId();
     const createSavedView = useMutation(() => createSavedViewMutation(orgIdForWrites.value));
@@ -2414,8 +2420,8 @@ export default defineComponent({
       checkFeatureAccess("aiAssistant", buildFeatureGateContext(store.state.zoConfig)),
     );
     // Mirrors QueryEditor's floating AI button; the builder shows its own copy in the same corner slot.
-    const aiButtonShown = computed(
-      () => !aiAccess.value.allowed || Boolean(store.state.zoConfig.ai_enabled),
+    const aiButtonShown = computed(() =>
+      aiAccess.value.allowed ? Boolean(store.state.zoConfig.ai_enabled) : !promotionsHidden.value,
     );
     const aiButtonRight = computed(() =>
       searchObj.meta.showTransformEditor ? "0.25rem" : "2.375rem",
@@ -5606,6 +5612,7 @@ export default defineComponent({
       isNonLogsStream,
       scheduledSearchAccess,
       openUpgradeDialog,
+      promotionsHidden,
       handleRegionsSelection,
       handleQuickMode,
       handleHistogramMode,

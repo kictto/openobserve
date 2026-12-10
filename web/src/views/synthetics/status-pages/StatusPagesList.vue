@@ -169,6 +169,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </ODropdownItem>
 
             <ODropdownItem
+              v-if="advancedEnabled || !promotionsHidden"
               :disabled="!advancedEnabled"
               :data-test="`status-pages-post-update-item-${(row as any).id}`"
               @select="emit('post-update', row)"
@@ -193,6 +194,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </ODropdownItem>
 
             <ODropdownItem
+              v-if="advancedEnabled || !promotionsHidden"
               :disabled="!advancedEnabled"
               :data-test="`status-pages-view-updates-item-${(row as any).id}`"
               @select="emit('view-updates', row)"
@@ -224,6 +226,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </ODropdownItem>
 
             <ODropdownItem
+              v-if="advancedEnabled || !promotionsHidden"
               :disabled="!advancedEnabled"
               :data-test="`status-pages-domains-item-${(row as any).id}`"
               @select="emit('manage-domains', row)"
@@ -282,6 +285,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import config from "@/aws-exports";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { raw, useI18nTyped } from "@/types/i18n";
 import OTable from "@/lib/core/Table/OTable.vue";
 import type { ForbiddenState } from "@/utils/featureGate";
@@ -336,6 +340,7 @@ const pageDrafts = useEditorDraftIds("status_page");
  * enables. Same `isCloud || isEnterprise` check that gates the Billing route
  * itself (`router/index.ts`), rather than the runtime `build_type` signal.
  */
+const promotionsHidden = useEnterprisePromotionsHidden();
 const advancedEnabled = computed(() => config.isCloud === "true" || config.isEnterprise === "true");
 
 const filteredPages = computed(() => {

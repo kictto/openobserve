@@ -62,12 +62,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
           data-test="tab-overview"
         />
         <OTab
+          v-if="insightsAccess.allowed || !promotionsHidden"
           name="frequency"
           :label="t('alerts.insights.tabs.frequency')"
           data-test="tab-frequency"
           :suffix-icon="!insightsAccess.allowed ? 'lock' : undefined"
         />
         <OTab
+          v-if="insightsAccess.allowed || !promotionsHidden"
           name="correlation"
           :label="t('alerts.insights.tabs.correlation')"
           data-test="tab-correlation"
@@ -269,11 +271,13 @@ import { toast } from "@/lib/feedback/Toast/useToast";
 import type { ToastOptions } from "@/lib/feedback/Toast/OToast.types";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 const router = useRouter();
 const route = useRoute();
 const store = useStore();
 const { t } = useI18nTyped();
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
 // Frequency/Correlation tabs — shown locked (not hidden) in builds that

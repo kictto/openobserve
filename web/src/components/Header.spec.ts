@@ -277,6 +277,38 @@ describe("Header Component", () => {
     wrapper = createWrapper();
   });
 
+  describe("Enterprise promotions", () => {
+    it("waits for the authenticated configuration before showing the OSS upgrade entry", async () => {
+      const header = createWrapper({ propsOverrides: { holdEnterprisePromotions: true } });
+      expect(header.find('[data-test="upgrade-to-enterprise-btn"]').exists()).toBe(false);
+
+      await header.setProps({ holdEnterprisePromotions: false });
+      expect(header.find('[data-test="upgrade-to-enterprise-btn"]').exists()).toBe(true);
+      header.unmount();
+    });
+
+    it.each([
+      ["OSS default", "false", "false", undefined, true],
+      ["OSS disabled", "false", "false", false, true],
+      ["OSS enabled", "false", "false", true, false],
+      ["Enterprise", "true", "false", true, true],
+      ["Cloud", "true", "true", true, true],
+      ["Cloud without Enterprise", "false", "true", true, true],
+    ])(
+      "renders the edition entry and dialog for %s as configured",
+      (_, isEnterprise, isCloud, hide, visible) => {
+        const header = createWrapper({
+          configOverrides: { isEnterprise, isCloud },
+          storeOverrides: { state: { zoConfig: { hide_enterprise_promotions: hide } } },
+        });
+
+        expect(header.find('[data-test="upgrade-to-enterprise-btn"]').exists()).toBe(visible);
+        expect(header.findComponent({ name: "EnterpriseUpgradeDialog" }).exists()).toBe(visible);
+        header.unmount();
+      },
+    );
+  });
+
   describe("Logo Rendering", () => {
     it("should display OpenObserve logo by default", async () => {
       const logoWrapper = createWrapper({

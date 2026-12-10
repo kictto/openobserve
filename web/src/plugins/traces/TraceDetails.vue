@@ -170,7 +170,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
               <OTooltip side="bottom" :content="t('onlineEvals.manualEvaluation.titles.trace')" />
             </OButton>
 
-            <template v-if="canAnnotateContext">
+            <template v-if="canAnnotateContext && (queuesAccess.allowed || !promotionsHidden)">
               <TraceAnnotateMenu
                 v-if="queuesAccess.allowed"
                 ref-type="trace"
@@ -197,7 +197,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </template>
 
             <OButton
-              v-if="canAnnotateContext"
+              v-if="canAnnotateContext && (queuesAccess.allowed || !promotionsHidden)"
               data-test="trace-details-dataset-trace-btn"
               variant="outline"
               size="icon-xs"
@@ -1194,6 +1194,7 @@ import searchService from "@/services/search";
 import analytics from "@/services/product_analytics";
 import config from "@/aws-exports";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { quoteSqlIdentifierIfNeeded } from "@/utils/query/sqlIdentifiers";
 import { escapeSingleQuotes } from "@/utils/queryUtils";
@@ -2146,6 +2147,7 @@ export default defineComponent({
     // Annotating a trace is the same capability as queuing it into AI
     // Observability's review Queues, so it shares that gate.
     const queuesAccess = useLockedAffordance("queues");
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     // Fully resolved — used wherever the OLD hide-entirely boolean fed a
     // downstream prop (e.g. the sidebar's own annotate buttons), which must
@@ -3965,6 +3967,7 @@ export default defineComponent({
       canAnnotateContext,
       queuesAccess,
       openUpgradeDialog,
+      promotionsHidden,
       traceEvaluationRange,
       datasetOpen,
       datasetTarget,

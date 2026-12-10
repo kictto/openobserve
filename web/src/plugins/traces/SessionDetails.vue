@@ -80,7 +80,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
                locked edition gets a stand-in button that opens the upgrade
                dialog instead. -->
           <OButton
-            v-else
+            v-else-if="!promotionsHidden"
             variant="outline"
             size="sm"
             data-test="session-detail-annotate-btn"
@@ -1119,6 +1119,7 @@ import ThreadToolCalls from "./ThreadToolCalls.vue";
 import LLMCacheChip from "./LLMCacheChip.vue";
 import config from "@/aws-exports";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 
@@ -1224,6 +1225,7 @@ const canAnnotateContext = computed(() => {
 // Observability's review Queues, so it shares that gate.
 const queuesAccess = useLockedAffordance("queues");
 const aiObsLock = useLicenseLock("ai_observability");
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
 // Pages load newest first; offset keeps turn numbers stable when older turns load.

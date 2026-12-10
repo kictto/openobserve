@@ -195,6 +195,7 @@ struct ConfigResponse<'a> {
     default_functions: Vec<ZoFunction<'a>>,
     sql_reserved_keywords: Vec<String>,
     sql_base64_enabled: bool,
+    hide_enterprise_promotions: bool,
     timestamp_column: String,
     data_retention_days: i64,
     data_retention_defaults: DataRetentionDefaults,
@@ -791,6 +792,8 @@ pub async fn zo_config(
         default_functions: DEFAULT_FUNCTIONS.to_vec(),
         sql_reserved_keywords: config::meta::sql::sql_reserved_keywords().to_vec(),
         sql_base64_enabled: cfg.common.ui_sql_base64_enabled,
+        hide_enterprise_promotions: cfg!(not(any(feature = "cloud", feature = "enterprise")))
+            && cfg.common.hide_enterprise_promotions,
         timestamp_column: TIMESTAMP_COL_NAME.to_string(),
         data_retention_days: cfg.compact.data_retention_days,
         data_retention_defaults: db::organization::resolved_retention_defaults(

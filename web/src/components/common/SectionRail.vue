@@ -150,7 +150,9 @@ import OTruncatedText from "@/lib/core/Typography/OTruncatedText.vue";
 import type { IconName } from "@/lib/core/Icon/OIcon.icons";
 import OTabs from "@/lib/navigation/Tabs/OTabs.vue";
 import OTab from "@/lib/navigation/Tabs/OTab.vue";
-import type { SectionHubGroup } from "@/components/common/SectionHub.vue";
+import type { SectionHubGroup } from "./SectionHub.vue";
+import { visibleSectionGroups } from "./sectionVisibility";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import FeatureLockExempt from "@/components/common/FeatureLockExempt.vue";
 
 const router = useRouter();
@@ -198,13 +200,6 @@ const toggleLabel = computed<I18nText>(() =>
 /** Falls back to the gesture when a rail has an icon but no title to name. */
 const collapsedLabel = computed<I18nText>(() => props.title ?? toggleLabel.value);
 
-// Drop hidden items/empty groups (each item may carry a `visible` flag).
-const visibleGroups = computed(() =>
-  props.groups
-    .map((g) => ({
-      ...g,
-      items: g.items.filter((i) => i.visible !== false),
-    }))
-    .filter((g) => g.items.length > 0),
-);
+const promotionsHidden = useEnterprisePromotionsHidden();
+const visibleGroups = computed(() => visibleSectionGroups(props.groups, promotionsHidden.value));
 </script>

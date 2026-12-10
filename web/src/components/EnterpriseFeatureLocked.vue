@@ -31,6 +31,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useStore } from "vuex";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import OPageLayout from "@/lib/core/PageLayout/OPageLayout.vue";
 import OEmptyState from "@/lib/core/EmptyState/OEmptyState.vue";
 import { gt } from "@/types/i18n";
@@ -45,9 +46,15 @@ import {
 const route = useRoute();
 const store = useStore();
 
-const title = computed(() => gt("enterpriseFeature.lockedTitle"));
+const promotionsHidden = useEnterprisePromotionsHidden();
+const title = computed(() =>
+  gt(
+    promotionsHidden.value ? "enterpriseFeature.unavailableTitle" : "enterpriseFeature.lockedTitle",
+  ),
+);
 
 const description = computed(() => {
+  if (promotionsHidden.value) return undefined;
   const featureKey = route.query.feature as FeatureKey | undefined;
   if (!featureKey || !isFeatureKey(featureKey)) return title.value;
   const access = checkFeatureAccess(featureKey, buildFeatureGateContext(store.state.zoConfig));

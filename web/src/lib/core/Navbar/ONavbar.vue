@@ -127,6 +127,7 @@ import {
 } from "./railReveal";
 import useBreakpoint from "@/composables/useBreakpoint";
 import { useTrialPaywall } from "@/composables/useTrialPaywall";
+import { visibleNavItems } from "./navVisibility";
 import MenuLink from "@/components/MenuLink.vue";
 import OSkeleton from "@/lib/feedback/Skeleton/OSkeleton.vue";
 import ONavGroup from "./ONavGroup.vue";
@@ -161,11 +162,12 @@ const { isPaywalled } = useTrialPaywall();
 // the gate evaluator so a group whose children a feature flag removes does not
 // collapse into a flyout with nothing worth flying out.
 const gateContext = useNavGateContext();
-const railEntries = computed<RailEntry[]>(() =>
-  props.flat
-    ? props.linksList.map((item): RailEntry => ({ type: "link", item }))
-    : groupNavLinks(props.linksList, t, (gate) => isGateOpen(gateContext.value, gate)),
-);
+const railEntries = computed<RailEntry[]>(() => {
+  const links = visibleNavItems(props.linksList, gateContext.value);
+  return props.flat
+    ? links.map((item): RailEntry => ({ type: "link", item }))
+    : groupNavLinks(links, t, (gate) => isGateOpen(gateContext.value, gate));
+});
 const topEntries = computed(() =>
   railEntries.value.filter((e) => !(e.type === "group" && e.pinBottom)),
 );

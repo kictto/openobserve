@@ -402,7 +402,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
             </p>
           </div>
 
-          <div v-else class="mt-4">
+          <div v-else-if="rbacAccess.allowed || !promotionsHidden" class="mt-4">
             <div data-test="service-accounts-list-token-next-step" class="flex items-start gap-2">
               <OIcon name="warning" size="sm" class="text-status-warning-text mt-0.5" />
               <span class="text-text-secondary text-xs">{{ tokenNextStepHint }}</span>
@@ -497,6 +497,7 @@ import { useRouter } from "vue-router";
 import { useI18nTyped } from "@/types/i18n";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import AddServiceAccount from "./AddServiceAccount.vue";
 import {
   isSyntheticServiceAccountEmail,
@@ -647,6 +648,7 @@ export default defineComponent({
     // for the Groups/Roles rail — reused here so the quick-add links and the
     // Roles column lock instead of vanish when rbac isn't allowed.
     const rbacAccess = useLockedAffordance("rbac");
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
     // Step 2 framing: unlocked nudges toward the Groups page (with a link
@@ -739,7 +741,7 @@ export default defineComponent({
       loadServiceAccountRoles();
     });
 
-    const columns: OTableColumnDef[] = [
+    const accountColumns: OTableColumnDef[] = [
       {
         id: "email",
         header: t("serviceAccounts.list.col.identifier"),
@@ -806,6 +808,11 @@ export default defineComponent({
         size: 136,
       },
     ];
+    const columns = computed(() =>
+      rbacAccess.value.allowed || !promotionsHidden.value
+        ? accountColumns
+        : accountColumns.filter((column) => column.id !== "roles"),
+    );
     const isSystemRow = (row: any): boolean => !!row.is_system;
     const rowActions: OTableRowAction[] = [
       {
@@ -1300,6 +1307,7 @@ export default defineComponent({
       tokenEnvSnippet,
       tokenNextStepHint,
       rbacAccess,
+      promotionsHidden,
       openUpgradeDialog,
       onQuickLinkClick,
       groupLinkTarget,

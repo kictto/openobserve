@@ -58,6 +58,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
         :store="store"
         :router="router"
         :config="config"
+        :hold-enterprise-promotions="
+          !fullConfigSettled && config.isEnterprise !== 'true' && config.isCloud !== 'true'
+        "
         :user="user"
         :slack-icon="slackIcon"
         :zo-backend-url="zoBackendUrl"

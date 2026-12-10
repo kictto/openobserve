@@ -233,6 +233,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
         <!-- Enterprise/Cloud: ghost-muted badge (informational, opens about dialog) -->
         <!-- Open Source: primary CTA to drive upgrades -->
         <OButton
+          v-if="!promotionsHidden"
           :variant="
             config.isEnterprise === 'true' || config.isCloud === 'true'
               ? 'outline-primary'
@@ -509,7 +510,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
     <!-- end right side -->
 
     <!-- Enterprise Upgrade Dialog -->
-    <EnterpriseUpgradeDialog v-model="showEnterpriseDialog" />
+    <EnterpriseUpgradeDialog v-if="!promotionsHidden" v-model="showEnterpriseDialog" />
     <LinkedAccountsDialog v-if="linkedAccountsVisible" v-model:open="showLinkedAccounts" />
   </div>
 </template>
@@ -520,6 +521,7 @@ import { useRouter } from "vue-router";
 import { raw, useI18nTyped } from "@/types/i18n";
 import { useTheme } from "@/composables/useTheme";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { enterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import useBreakpoint from "@/composables/useBreakpoint";
 import ThemeSwitcher from "./ThemeSwitcher.vue";
 import EnterpriseUpgradeDialog from "./EnterpriseUpgradeDialog.vue";
@@ -597,6 +599,7 @@ export default defineComponent({
       type: Object as PropType<any>,
       required: true,
     },
+    holdEnterprisePromotions: Boolean,
     // Current user information
     user: {
       type: Object as PropType<any>,
@@ -675,6 +678,11 @@ export default defineComponent({
     // open the SAME dialog instance this header button does.
     const { isOpen: showEnterpriseDialog, open: openEnterpriseDialog } =
       useEnterpriseUpgradeDialog();
+    const promotionsHidden = computed(
+      () =>
+        props.holdEnterprisePromotions ||
+        enterprisePromotionsHidden(props.store.state.zoConfig, props.config),
+    );
 
     const showLanguageSubmenu = ref(false);
     const languageListRef = ref<HTMLElement | null>(null);
@@ -777,6 +785,7 @@ export default defineComponent({
     const aiAssistantShown = computed(
       () =>
         !focusMode.value &&
+        (aiAccess.value.allowed || !promotionsHidden.value) &&
         !(aiAssistantState.value === "hidden" && props.store.state.zoConfig?.ai_enabled === true),
     );
 
@@ -901,6 +910,7 @@ export default defineComponent({
       ingestionQuotaPercentage,
       ingestionQuotaColor,
       showEnterpriseDialog,
+      promotionsHidden,
       showLanguageSubmenu,
       languageListRef,
       onLanguageRowSelect,

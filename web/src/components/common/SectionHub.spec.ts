@@ -16,6 +16,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import SectionHub from "./SectionHub.vue";
+import config from "@/aws-exports";
 
 const push = vi.fn();
 vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
@@ -26,6 +27,46 @@ vi.mock("@/composables/useEnterpriseUpgradeDialog", () => ({
 }));
 
 describe("SectionHub", () => {
+  it("hides edition-locked sections while retaining usable siblings and license-locked sections", async () => {
+    const edition = { isEnterprise: config.isEnterprise, isCloud: config.isCloud };
+    Object.assign(config, { isEnterprise: "false", isCloud: "false" });
+    const wrapper = mount(SectionHub, {
+      props: {
+        groups: [
+          {
+            label: "Access",
+            items: [
+              { key: "roles", label: "Roles", to: { name: "roles" }, locked: true },
+              { key: "users", label: "Users", to: { name: "users" } },
+              { key: "tokens", label: "Tokens", to: { name: "tokens" }, licenseLocked: true },
+            ],
+          },
+          {
+            label: "Advanced",
+            items: [{ key: "quota", label: "Quota", to: { name: "quota" }, locked: true }],
+          },
+        ],
+      },
+      global: {
+        provide: { store: { state: { zoConfig: { hide_enterprise_promotions: true } } } },
+        stubs: {
+          ConstrainedPage: { template: "<div><slot /></div>" },
+          OIcon: true,
+        },
+      },
+    });
+    try {
+      expect(wrapper.find('[data-test="section-hub-card-roles"]').exists()).toBe(false);
+      expect(wrapper.find('[data-test="section-hub-group-Advanced"]').exists()).toBe(false);
+      expect(wrapper.find('[data-test="section-hub-card-tokens"]').exists()).toBe(true);
+      await wrapper.get('[data-test="section-hub-card-users"]').trigger("click");
+      expect(push).toHaveBeenCalledWith({ name: "users" });
+    } finally {
+      wrapper.unmount();
+      Object.assign(config, edition);
+    }
+  });
+
   it("draws the lock on a license-locked card and still opens its page", async () => {
     const wrapper = mount(SectionHub, {
       props: {

@@ -215,7 +215,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
     <!-- the upsell sits below the alerts grid so it never outranks live alert state -->
     <section
-      v-if="!incidentsAccess.allowed || incidentsLicenseLocked"
+      v-if="(!incidentsAccess.allowed && !promotionsHidden) || incidentsLicenseLocked"
       data-test="overview-incidents-locked"
     >
       <div class="mb-2 flex min-h-8 items-center justify-between gap-2 ps-1">
@@ -482,7 +482,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
       <!-- Locked: Services shares the Incidents gate, and its data comes from traces, so a license without traces locks it too. -->
       <section
-        v-else-if="!incidentsAccess.allowed || servicesLicenseLocked"
+        v-else-if="(!incidentsAccess.allowed && !promotionsHidden) || servicesLicenseLocked"
         data-test="overview-services-locked"
       >
         <div class="mb-2 flex min-h-8 items-center justify-between gap-2 ps-1">
@@ -842,6 +842,7 @@ import { buildViewTracesFilter } from "@/plugins/traces/viewTracesHandoff";
 import { serviceHealthFromErrorRate, type ServiceHealthStatus } from "@/utils/traces/serviceHealth";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 import analytics from "@/services/product_analytics";
 import { chipDimensionKeys, dimensionDisplay } from "@/utils/incidents/findingDimensions";
@@ -862,6 +863,7 @@ const emit = defineEmits<{ sendToAiChat: [payload: AiChatHandoff] }>();
 // Services shares this same gate — it's the service-graph half of the same
 // enterprise/cloud bundle as Incidents, with no upsell story of its own.
 const incidentsAccess = useLockedAffordance("incidents");
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 const alertsLock = useLicenseLock("alerts");
 const alertsLocked = alertsLock.locked;

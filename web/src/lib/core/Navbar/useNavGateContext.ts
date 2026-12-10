@@ -17,6 +17,7 @@ import { computed, type ComputedRef } from "vue";
 import { useStore } from "vuex";
 
 import config from "@/aws-exports";
+import { enterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 import { GATE_PREDICATES } from "./navGroups";
 import type { NavGateContext } from "./ONavbar.types";
@@ -71,6 +72,7 @@ export function useNavGateContext(): ComputedRef<NavGateContext> {
     // Existing server configs can still carry the old route name.
     if (hiddenMenus.has("autobotInvestigate")) hiddenMenus.add("autoInvestigate");
     return {
+      promotionsHidden: enterprisePromotionsHidden(z),
       isEnterprise: config.isEnterprise == "true",
       isCloud: config.isCloud == "true",
       // useIsMetaOrg's logic, made null-safe for early renders.

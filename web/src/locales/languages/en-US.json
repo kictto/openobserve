@@ -6774,6 +6774,7 @@
   },
   "enterpriseFeature": {
     "lockedTitle": "Enterprise feature",
+    "unavailableTitle": "Feature unavailable",
     "featuresPageTitle": "Enterprise features",
     "category": {
       "security": "Security & Compliance",

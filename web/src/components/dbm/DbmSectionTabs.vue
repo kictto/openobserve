@@ -45,7 +45,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   <FeatureLockExempt class="contents">
     <OTabs :model-value="activeTab" align="left" data-test="dbm-section-tabs" @change="navigate">
       <OTab
-        v-for="section in sections"
+        v-for="section in visibleSections"
         :key="section.key"
         :name="section.key"
         :disable="section.disabled"
@@ -108,6 +108,7 @@ import { computed } from "vue";
 import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 
 import config from "@/aws-exports";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import OIcon from "@/lib/core/Icon/OIcon.vue";
 import OSkeleton from "@/lib/feedback/Skeleton/OSkeleton.vue";
 import OTab from "@/lib/navigation/Tabs/OTab.vue";
@@ -181,6 +182,7 @@ const router = useRouter();
  * build flags are resolved during startup, and a module-scope snapshot would
  * freeze whatever was there when this file first loaded.
  */
+const promotionsHidden = useEnterprisePromotionsHidden();
 const isEnterprise = computed(() => config.isEnterprise === "true");
 
 /** The three tabs the OSS backend refuses. */
@@ -414,6 +416,10 @@ const sections = computed<Section[]>(() => [
     disabled: !isEnterprise.value,
   },
 ]);
+
+const visibleSections = computed(() =>
+  promotionsHidden.value ? sections.value.filter((section) => !section.disabled) : sections.value,
+);
 
 const navigate = (key: string | number) => {
   if (key === activeTab.value) return;

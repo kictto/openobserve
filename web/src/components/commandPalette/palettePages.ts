@@ -3,7 +3,7 @@ import type { I18nText, TranslateFn } from "@/types/i18n";
 import { raw } from "@/types/i18n";
 import type { NavGateContext, NavItem } from "@/lib/core/Navbar/ONavbar.types";
 import { groupNavLinks } from "@/lib/core/Navbar/navGroups";
-import { visibleNavChildren } from "@/lib/core/Navbar/navVisibility";
+import { visibleNavChildren, visibleNavItems } from "@/lib/core/Navbar/navVisibility";
 import { isGateOpen } from "@/lib/core/Navbar/useNavGateContext";
 import { iconRegistry, type IconName } from "@/lib/core/Icon/OIcon.icons";
 import type { FeatureGateContext } from "@/utils/enterpriseFeatures";
@@ -54,9 +54,10 @@ export function palettePages(
       licenseLocked,
     });
   };
+  const visibleLinks = visibleNavItems(links, context);
   const entries = flat
-    ? links.map((item) => ({ type: "link" as const, item }))
-    : groupNavLinks(links, t, (gate) => isGateOpen(context, gate));
+    ? visibleLinks.map((item) => ({ type: "link" as const, item }))
+    : groupNavLinks(visibleLinks, t, (gate) => isGateOpen(context, gate));
   for (const entry of entries) {
     if (entry.type !== "group" && !entry.item.hide && entry.item.display !== false)
       add({

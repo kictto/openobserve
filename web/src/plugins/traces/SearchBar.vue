@@ -52,7 +52,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
               <span v-if="!toolbarToggleIconOnly">{{ t("traces.tracesTab") }}</span>
             </OToggleGroupItem>
             <OToggleGroupItem
-              v-if="serviceGraphAccess.visible"
+              v-if="serviceGraphAccess.visible && (serviceGraphAccess.allowed || !promotionsHidden)"
               data-test="traces-service-graph-toggle"
               :aria-label="t('traces.serviceGraphTab')"
               value="service-graph"
@@ -889,6 +889,7 @@ import OSelect from "@/lib/forms/Select/OSelect.vue";
 import OTooltip from "@/lib/overlay/Tooltip/OTooltip.vue";
 import OSeparator from "@/lib/core/Separator/OSeparator.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import useTraces from "@/composables/useTraces";
@@ -2048,6 +2049,7 @@ export default defineComponent({
       props.drillDownActive ? "drilldown" : searchObj.meta.searchMode,
     );
     const serviceGraphAccess = useLockedAffordance("enterprise");
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
     // OToggleGroup is controlled, so refusing to emit here keeps a locked Service Graph from switching.
@@ -2214,6 +2216,7 @@ export default defineComponent({
       moreMenuOpen,
       requestUpdateSavedView,
       serviceGraphAccess,
+      promotionsHidden,
       onSearchModeChange,
     };
   },

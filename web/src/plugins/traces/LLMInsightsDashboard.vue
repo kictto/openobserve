@@ -54,7 +54,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
       agent-skeleton
       :show-agent-toggle="genAiAgentMappingAccess.allowed"
       :agent-toggle-locked-message="
-        !genAiAgentMappingAccess.allowed ? genAiAgentMappingAccess.message : undefined
+        !genAiAgentMappingAccess.allowed && !promotionsHidden
+          ? genAiAgentMappingAccess.message
+          : undefined
       "
       :show-version="!compareMode"
       :labels="{
@@ -119,7 +121,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
              real agent-version data) is never meaningful here — show the
              entry locked instead of hiding it, same treatment as the Agent
              toggle above. -->
-        <template v-else-if="!genAiAgentMappingAccess.allowed && !compareMode">
+        <template v-else-if="!genAiAgentMappingAccess.allowed && !compareMode && !promotionsHidden">
           <OButton
             variant="outline"
             size="sm"
@@ -677,6 +679,7 @@ import VersionCompareView from "@/enterprise/components/AIObservability/VersionC
 import { useVersionCompare } from "./composables/useVersionCompare";
 import analytics from "@/services/product_analytics";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 import { buildFeatureGateContext, checkFeatureAccess } from "@/utils/enterpriseFeatures";
 
@@ -809,6 +812,7 @@ const genAiAgentMappingAccess = checkFeatureAccess(
   "genAiAgentMapping",
   buildFeatureGateContext(store.state.zoConfig),
 );
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 const aiObsLock = useLicenseLock("ai_observability");
 // The mode the user asked for (URL `type`/`agent`, else the remembered toggle),

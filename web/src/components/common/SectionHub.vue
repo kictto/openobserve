@@ -100,10 +100,13 @@ import { computed } from "vue";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import OIcon from "@/lib/core/Icon/OIcon.vue";
 import ConstrainedPage from "@/components/common/ConstrainedPage.vue";
+import { visibleSectionGroups } from "./sectionVisibility";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 const router = useRouter();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
+const promotionsHidden = useEnterprisePromotionsHidden();
 
 export interface SectionHubItem {
   key: string;
@@ -143,10 +146,5 @@ const props = defineProps<{
 
 const isImg = (icon: string) => icon.startsWith("img:");
 
-// Drop items hidden by feature flags, then drop now-empty groups.
-const visibleGroups = computed(() =>
-  props.groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.visible !== false) }))
-    .filter((g) => g.items.length > 0),
-);
+const visibleGroups = computed(() => visibleSectionGroups(props.groups, promotionsHidden.value));
 </script>

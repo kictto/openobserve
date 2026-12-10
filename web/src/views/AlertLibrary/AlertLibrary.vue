@@ -401,6 +401,7 @@ import {
 import type { AlertLibraryErrorCode } from "@/composables/alerts/useAlertLibrary";
 import useStreams from "@/composables/useStreams";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 import OButton from "@/lib/core/Button/OButton.vue";
 import { ensurePackCatalog, packs as allPacks } from "@/composables/starterPacks/usePackCatalog";
@@ -435,6 +436,7 @@ const { manifest, isLoading, error, loadManifest, loadAlertFile, isReady } = use
 const packVerdicts = shallowRef<Map<string, boolean> | null>(null);
 let matchRun = 0;
 const anomalyAccess = useAnomalyLibraryAccess();
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openEditionUpgradeDialog } = useEnterpriseUpgradeDialog();
 const { lockedReason: anomalyLockedReason } = useLicenseLock("anomaly_detection");
 // A license lock explains itself on the card and never opens the edition upsell.
@@ -481,7 +483,12 @@ const readinessKnown = ref(false);
 
 const entries = computed<AlertLibraryEntry[]>(() => {
   const scheduled = manifest.value?.alerts ?? [];
-  if (anomalyAccess.value === "hidden") return scheduled;
+  if (
+    anomalyAccess.value === "hidden" ||
+    (promotionsHidden.value && anomalyAccess.value === "locked")
+  ) {
+    return scheduled;
+  }
   // Stamped, since the list an entry came from is what makes it an anomaly alert.
   const anomaly = (manifest.value?.anomaly_alerts ?? []).map((entry) => ({
     ...entry,

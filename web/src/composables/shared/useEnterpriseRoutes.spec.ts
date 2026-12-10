@@ -809,17 +809,20 @@ describe("useEnterpriseRoutes.ts", () => {
       store.state.zoConfig = {};
     });
 
-    it("sends an OSS build to the locked screen instead of rendering 'Location not found'", () => {
-      config.isEnterprise = "false";
-      config.isCloud = "false";
-      store.state.zoConfig = {};
-      const next = vi.fn();
-      find(useEnterpriseRoutes(), "synthetic-private-location").beforeEnter(to, {}, next);
-      expect(next).toHaveBeenCalledWith({
-        name: "enterpriseFeatureLocked",
-        query: { feature: "privateLocations", org_identifier: "acme", redirect: to.fullPath },
-      });
-    });
+    it.each([false, true])(
+      "redirects a private URL to the locked screen with promotions hidden %s",
+      (hide) => {
+        config.isEnterprise = "false";
+        config.isCloud = "false";
+        store.state.zoConfig = { hide_enterprise_promotions: hide };
+        const next = vi.fn();
+        find(useEnterpriseRoutes(), "synthetic-private-location").beforeEnter(to, {}, next);
+        expect(next).toHaveBeenCalledWith({
+          name: "enterpriseFeatureLocked",
+          query: { feature: "privateLocations", org_identifier: "acme", redirect: to.fullPath },
+        });
+      },
+    );
 
     it("lets an enterprise build through to the page", async () => {
       config.isEnterprise = "true";

@@ -236,6 +236,7 @@ import OButton from "@/lib/core/Button/OButton.vue";
 import OSeparator from "@/lib/core/Separator/OSeparator.vue";
 import BaseImport from "../common/BaseImport.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { functionNameRegex } from "./AddFunction.schema";
 import { toast } from "@/lib/feedback/Toast/useToast";
 import jsTransformService from "@/services/jstransform";
@@ -274,6 +275,7 @@ export default defineComponent({
     const store = useStore();
     const router = useRouter();
     const orgId = useOrgId();
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 
     const baseImportRef = ref<any>(null);
@@ -326,7 +328,9 @@ export default defineComponent({
     // toggle; picking it opens the upgrade dialog instead (see updateTransType).
     const transTypeOptions = computed(() => [
       { label: t("function.vrl"), value: "0" },
-      { label: raw("JavaScript"), value: "1" },
+      ...(isJsAllowed.value || !promotionsHidden.value
+        ? [{ label: raw("JavaScript"), value: "1" }]
+        : []),
     ]);
 
     // Set at each call site, so one declared mutation covers both create and override.

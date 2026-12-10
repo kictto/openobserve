@@ -221,6 +221,7 @@ import { provideAssistantSurface } from "@/components/ai-assistant/common/assist
 import AssistantMark from "@/components/ai-assistant/common/AssistantMark.vue";
 import { useAssistantCapability, useAssistantName } from "@/composables/assistant";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import OButton from "@/lib/core/Button/OButton.vue";
 import OEmptyState from "@/lib/core/EmptyState/OEmptyState.vue";
 import { capabilitiesQuery } from "@/services/assistant.queries";
@@ -261,6 +262,7 @@ const { t } = useI18nTyped();
 const { product } = useAssistantName();
 const capability = useAssistantCapability();
 const upgrade = useEnterpriseUpgradeDialog();
+const promotionsHidden = useEnterprisePromotionsHidden();
 const root = ref<HTMLElement | null>(null);
 const primaryButton = ref<HTMLElement | null>(null);
 
@@ -291,6 +293,9 @@ function contentFor(reason: GateReason): GateContent | null {
   const none = { lines: [], actions: [], reload: false };
   switch (reason) {
     case "not_entitled":
+      if (promotionsHidden.value) {
+        return { ...none, title: t("enterpriseFeature.unavailableTitle"), body: null };
+      }
       return {
         title: props.learnOnly
           ? t("assistant.gate.learnTitle", name)

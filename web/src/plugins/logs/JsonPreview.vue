@@ -40,7 +40,7 @@
         </span>
       </OTooltip>
       <OButton
-        v-else-if="showViewRelatedBtn"
+        v-else-if="showViewRelatedBtn && (correlationAccess.allowed || !promotionsHidden)"
         size="xs"
         variant="outline"
         class="me-2 mb-1.5"
@@ -187,7 +187,7 @@
           />
           <!-- Without the assistant the field still opens the regex editor with its value to test. -->
           <ODropdownItem
-            v-else
+            v-else-if="regexPatternsAccess.allowed || !promotionsHidden"
             data-test="redirect-to-regex-pattern-btn"
             @select.stop="regexHandoff(String(key), value[key])"
           >
@@ -293,6 +293,7 @@ import {
 } from "@/plugins/logs/logsDoors";
 import config from "@/aws-exports";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { useLicenseLock } from "@/composables/useFeatureLock";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 import LogsHighLighting from "@/components/logs/LogsHighLighting.vue";
@@ -581,6 +582,7 @@ export default {
     const regexPatternsAccess = computed(() =>
       checkFeatureAccess("regexPatterns", buildFeatureGateContext(store.state.zoConfig)),
     );
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     const correlationLicense = useLicenseLock("correlation");
 
@@ -971,6 +973,7 @@ export default {
       correlationAccess,
       aiAssistantAccess,
       regexPatternsAccess,
+      promotionsHidden,
       queryEditorRef,
       previewId,
       loading,

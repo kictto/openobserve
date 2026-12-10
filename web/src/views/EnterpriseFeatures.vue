@@ -21,7 +21,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   here on click (see MenuLink.vue / ONavGroup.vue / SectionRail.vue).
 -->
 <template>
+  <EnterpriseFeatureLocked v-if="promotionsHidden" />
   <OPageLayout
+    v-else
     :title="t('enterpriseFeature.featuresPageTitle')"
     icon="workspace-premium"
     data-test="enterprise-features-page"
@@ -167,8 +169,11 @@ import {
   type EnterpriseFeatureCategory,
 } from "@/composables/useEnterpriseOfferContent";
 import analytics from "@/services/product_analytics";
+import EnterpriseFeatureLocked from "@/components/EnterpriseFeatureLocked.vue";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 const { t } = useI18nTyped();
+const promotionsHidden = useEnterprisePromotionsHidden();
 
 const {
   dialogConfig,

@@ -122,6 +122,7 @@ export interface SubnavChild {
 
 /** Context for evaluating subnav `gate` predicates (see navGroups.ts). */
 export interface NavGateContext {
+  promotionsHidden?: boolean;
   isEnterprise: boolean;
   isCloud: boolean;
   isMeta: boolean;

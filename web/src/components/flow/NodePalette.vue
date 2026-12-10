@@ -48,12 +48,13 @@ import type { I18nText } from "@/types/i18n";
 // top of node-palette.css for why it cannot be scoped). Imported here rather
 // than through an SFC style block, so this component carries none at all.
 import "@/components/flow/node-palette.css";
-import type { PropType } from "vue";
+import { computed, type PropType } from "vue";
 import OButton from "@/lib/core/Button/OButton.vue";
 import OIcon from "@/lib/core/Icon/OIcon.vue";
 import OTooltip from "@/lib/overlay/Tooltip/OTooltip.vue";
 import OSeparator from "@/lib/core/Separator/OSeparator.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 
 interface NodePaletteItem {
   subtype?: string;
@@ -76,9 +77,13 @@ export default {
     onItemClick: { type: Function, default: undefined },
   },
   components: { OButton, OTooltip, OIcon, OSeparator },
-  setup() {
+  setup(props) {
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: onLockedClick } = useEnterpriseUpgradeDialog();
-    return { onLockedClick };
+    const visibleItems = computed(() =>
+      promotionsHidden.value ? props.items.filter((item) => !item.locked) : props.items,
+    );
+    return { onLockedClick, visibleItems };
   },
 };
 </script>
@@ -89,7 +94,7 @@ export default {
     :data-test="testPrefix"
   >
     <div class="np-body min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
-      <template v-for="(node, idx) in items" :key="`${node.subtype}-${node.io_type}-${idx}`">
+      <template v-for="(node, idx) in visibleItems" :key="`${node.subtype}-${node.io_type}-${idx}`">
         <!-- section label (Source / Transform / Destination). Same mb-3 outer
              gap as the node cards (matching the original NodeSidebar). -->
         <div v-if="node.isSectionHeader" class="rounded-default mb-3">

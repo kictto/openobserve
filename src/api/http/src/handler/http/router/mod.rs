@@ -6119,6 +6119,16 @@ mod tests {
             payload.get("version").is_some(),
             "authenticated config carries the version"
         );
+        assert_eq!(
+            payload
+                .get("hide_enterprise_promotions")
+                .and_then(Value::as_bool),
+            Some(
+                cfg!(not(any(feature = "cloud", feature = "enterprise")))
+                    && config::get_config().common.hide_enterprise_promotions
+            ),
+            "authenticated config carries the OSS presentation flag"
+        );
         assert!(
             payload.get("rum").is_some_and(Value::is_object),
             "the RUM SDK settings are served only to signed-in callers"

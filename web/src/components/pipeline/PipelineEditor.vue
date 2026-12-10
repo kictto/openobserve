@@ -149,7 +149,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   >
     <template #header-right>
       <OButton
-        v-if="!aiAccess.allowed"
+        v-if="!aiAccess.allowed && !promotionsHidden"
         variant="ai-subtle"
         size="icon-toolbar"
         @click="openUpgradeDialog"
@@ -166,7 +166,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
         </span>
       </OButton>
       <AiEntryButton
-        v-else
+        v-else-if="aiAccess.allowed"
         appearance="toggle"
         verb="ask"
         entry-kind="editor_toggle"
@@ -235,6 +235,7 @@ import ODrawer from "@/lib/overlay/Drawer/ODrawer.vue";
 import OTooltip from "@/lib/overlay/Tooltip/OTooltip.vue";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import OFormInlineEdit from "@/lib/forms/InlineEdit/OFormInlineEdit.vue";
 import { useOForm } from "@/lib/forms/Form/useOForm";
 import { FORM_CONTEXT_KEY } from "@/lib/forms/Form/OForm.types";
@@ -400,6 +401,7 @@ const nodeTypes: any = [
 // Remote Destination's gate — same FeatureKey Settings → Pipeline
 // Destinations already uses (see settings/index.vue's pipelineDestinationsAccess).
 const pipelineDestinationsAccess = useLockedAffordance("pipelineDestinations");
+const promotionsHidden = useEnterprisePromotionsHidden();
 const functions = ref<{ [key: string]: Function }>({});
 
 const {
@@ -431,7 +433,9 @@ const stepItems = computed(() =>
   (pipelineObj.nodeTypes || [])
     .filter(
       (n: any) =>
-        !n.isSectionHeader && (isSourceStep.value ? n.io_type === "input" : n.io_type !== "input"),
+        !n.isSectionHeader &&
+        !(promotionsHidden.value && n.locked) &&
+        (isSourceStep.value ? n.io_type === "input" : n.io_type !== "input"),
     )
     .map((n: any) => ({
       key: `${n.subtype}-${n.io_type}`,

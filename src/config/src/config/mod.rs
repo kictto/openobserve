@@ -2544,6 +2544,12 @@ pub struct Common {
     pub feature_shared_memtable_enabled: bool,
     #[env_config(name = "ZO_UI_ENABLED", default = true)]
     pub ui_enabled: bool,
+    #[env_config(
+        name = "ZO_HIDE_ENTERPRISE_PROMOTIONS",
+        default = false,
+        help = "Hide Enterprise promotions in the open-source web UI"
+    )]
+    pub hide_enterprise_promotions: bool,
     #[env_config(name = "ZO_UI_SQL_BASE64_ENABLED", default = false)]
     pub ui_sql_base64_enabled: bool,
     #[env_config(

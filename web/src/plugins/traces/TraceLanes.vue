@@ -17,7 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 <!-- Uses the sidebar's correlation service, so it is locked without that license. -->
 <template>
   <div
-    v-if="!access.allowed"
+    v-if="!access.allowed && !promotionsHidden"
     class="border-border-default flex h-7 shrink-0 items-center border-t text-xs"
     data-test="trace-lanes-locked"
   >
@@ -36,7 +36,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
       {{ t("requestTimeline.locked") }}
     </button>
   </div>
-  <div v-else-if="lanes.length" class="shrink-0" data-test="trace-lanes">
+  <div v-else-if="access.allowed && lanes.length" class="shrink-0" data-test="trace-lanes">
     <div
       v-for="lane in lanes"
       :key="lane.key"
@@ -129,6 +129,7 @@ import type { StreamInfo } from "@/services/service_streams";
 import { useServiceCorrelation } from "@/composables/useServiceCorrelation";
 import { useLockedAffordance } from "@/composables/useLockedAffordance";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import {
   buildStreamFilterCondition,
   correlationWindow,
@@ -203,6 +204,7 @@ const POD_LABEL: Record<PodState, I18nKey> = {
 const { t } = useI18nTyped();
 const store = useStore();
 const access = useLockedAffordance("correlation");
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 const { findRelatedTelemetry } = useServiceCorrelation();
 

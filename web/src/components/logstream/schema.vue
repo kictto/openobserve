@@ -889,6 +889,7 @@ import { COL, type OTableColumnDef } from "@/lib/core/Table/OTable.types";
 import CrossLinkManager from "@/components/cross-linking/CrossLinkManager.vue";
 import OIcon from "@/lib/core/Icon/OIcon.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 
 import DateTime from "@/components/DateTime.vue";
@@ -1001,6 +1002,7 @@ export default defineComponent({
     const sdrAccess = computed(() =>
       checkFeatureAccess("regexPatterns", buildFeatureGateContext(store.state.zoConfig)),
     );
+    const promotionsHidden = useEnterprisePromotionsHidden();
     const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
     // Timezone used for the stream-stats time range: the user's selected
     // timezone, falling back to the browser's zone (never a hardcoded "UTC").
@@ -1950,7 +1952,7 @@ export default defineComponent({
       return filtered;
     };
 
-    const columns: OTableColumnDef<any>[] = [
+    const schemaColumns: OTableColumnDef<any>[] = [
       {
         id: "name",
         header: t("logStream.propertyName"),
@@ -1997,6 +1999,11 @@ export default defineComponent({
         },
       },
     ];
+    const columns = computed(() =>
+      sdrAccess.value.allowed || !promotionsHidden.value
+        ? schemaColumns
+        : schemaColumns.filter((column) => column.id !== "patterns"),
+    );
 
     const redBtnColumns: OTableColumnDef<any>[] = [
       {

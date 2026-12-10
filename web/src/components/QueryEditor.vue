@@ -171,6 +171,7 @@ import type { ChatMessage } from "@/ts/interfaces/chat";
 import OSpinner from "@/lib/feedback/Spinner/OSpinner.vue";
 import OIcon from "@/lib/core/Icon/OIcon.vue";
 import { useEnterpriseUpgradeDialog } from "@/composables/useEnterpriseUpgradeDialog";
+import { useEnterprisePromotionsHidden } from "@/composables/useEnterprisePromotionsHidden";
 import { checkFeatureAccess, buildFeatureGateContext } from "@/utils/enterpriseFeatures";
 import { assistantFocusCard, focusDockComposer } from "@/composables/assistant";
 import type { QueryEditorAssistant } from "@/composables/assistant/pure";
@@ -283,6 +284,7 @@ const nlpMode = computed({
     }
   },
 });
+const promotionsHidden = useEnterprisePromotionsHidden();
 const { open: openUpgradeDialog } = useEnterpriseUpgradeDialog();
 const onAiToggleClick = () => {
   if (!aiAccess.value.allowed) {
@@ -334,8 +336,8 @@ const aiInputFieldClass = computed(() => "h-7! flex-1 my-px");
 const aiAccess = computed(() =>
   checkFeatureAccess("aiAssistant", buildFeatureGateContext(store.state.zoConfig)),
 );
-const aiFeatureVisible = computed(
-  () => !aiAccess.value.allowed || Boolean(store.state.zoConfig.ai_enabled),
+const aiFeatureVisible = computed(() =>
+  aiAccess.value.allowed ? Boolean(store.state.zoConfig.ai_enabled) : !promotionsHidden.value,
 );
 const aiFeatureEnabled = computed(() => aiFeatureVisible.value && aiAccess.value.allowed);
 
