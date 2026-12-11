@@ -19,7 +19,7 @@ COPY . /openobserve
 COPY --from=webbuilder /web/dist web/dist
 
 ARG CARGO_BUILD_JOBS
-RUN cargo build --release
+RUN cargo build --release --features mimalloc
 
 # FROM gcr.io/distroless/cc as runtime
 FROM public.ecr.aws/debian/debian:trixie-slim AS runtime
